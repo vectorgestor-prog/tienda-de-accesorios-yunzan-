@@ -58,6 +58,12 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   rates_updated_at: new Date().toISOString(),
   auto_update_rates: true,
   payment_methods: DEFAULT_PAYMENT_METHODS,
+  turnstile_enabled: Boolean(
+    import.meta.env.VITE_TURNSTILE_SITE_KEY && import.meta.env.VITE_TURNSTILE_VERIFY_URL
+  ),
+  turnstile_site_key: import.meta.env.VITE_TURNSTILE_SITE_KEY || '',
+  turnstile_verify_url: import.meta.env.VITE_TURNSTILE_VERIFY_URL || '',
+  turnstile_theme: 'dark',
 };
 
 export const SEED_CATEGORIES: Category[] = [

@@ -93,6 +93,10 @@ create table if not exists public.store_settings (
   rates_updated_at timestamptz not null default now(),
   auto_update_rates boolean not null default true,
   payment_methods jsonb not null default '[]'::jsonb,
+  turnstile_enabled boolean not null default false,
+  turnstile_site_key text not null default '',
+  turnstile_verify_url text not null default '',
+  turnstile_theme text not null default 'dark',
   updated_at timestamptz not null default now()
 );
 
@@ -107,7 +111,11 @@ alter table public.store_settings
   add column if not exists binance_usdt_rate numeric(12,2) not null default 1068.50,
   add column if not exists rates_updated_at timestamptz not null default now(),
   add column if not exists auto_update_rates boolean not null default true,
-  add column if not exists payment_methods jsonb not null default '[]'::jsonb;
+  add column if not exists payment_methods jsonb not null default '[]'::jsonb,
+  add column if not exists turnstile_enabled boolean not null default false,
+  add column if not exists turnstile_site_key text not null default '',
+  add column if not exists turnstile_verify_url text not null default '',
+  add column if not exists turnstile_theme text not null default 'dark';
 
 insert into public.store_settings (id) values (1) on conflict (id) do nothing;
 

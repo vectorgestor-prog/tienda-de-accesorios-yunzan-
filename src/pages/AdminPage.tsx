@@ -18,6 +18,7 @@ import {
   Receipt,
   RefreshCw,
   Settings,
+  ShieldCheck,
   ShoppingBag,
   Trash2,
   Upload,
@@ -2106,6 +2107,96 @@ export const AdminPage: React.FC = () => {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Cloudflare Turnstile Anti-Bot Verification Configurator */}
+          <div className="pt-5 border-t border-[#18181B]/10 space-y-4">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-5 h-5 text-[#9A7B36]" />
+              <div>
+                <h3 className="font-serif text-lg font-semibold">
+                  Seguridad de Pedidos (Cloudflare Turnstile)
+                </h3>
+                <p className="text-xs text-[#18181B]/65">
+                  Protege el checkout antes de generar la orden y abrir WhatsApp validando el
+                  token contra tu Cloudflare Worker.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-lg border border-[#18181B]/15 bg-[#FAF7F2] space-y-4">
+              <label className="flex items-center gap-2.5 text-sm font-medium text-[#18181B] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(cfgForm.turnstile_enabled)}
+                  onChange={(e) =>
+                    setCfgForm({ ...cfgForm, turnstile_enabled: e.target.checked })
+                  }
+                  className="accent-[#18181B]"
+                />
+                <span>Activar verificación Cloudflare Turnstile en el carrito</span>
+              </label>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    Site Key pública de Turnstile
+                  </label>
+                  <input
+                    type="text"
+                    value={cfgForm.turnstile_site_key}
+                    onChange={(e) =>
+                      setCfgForm({ ...cfgForm, turnstile_site_key: e.target.value })
+                    }
+                    placeholder="Ej. 0x4AAAAAAA... (solo clave pública)"
+                    className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#18181B]/15 rounded-md"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    URL de verificación del Cloudflare Worker (/verify)
+                  </label>
+                  <input
+                    type="url"
+                    value={cfgForm.turnstile_verify_url}
+                    onChange={(e) =>
+                      setCfgForm({ ...cfgForm, turnstile_verify_url: e.target.value })
+                    }
+                    placeholder="https://tu-worker.tu-usuario.workers.dev/verify"
+                    className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#18181B]/15 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    Tema visual del widget
+                  </label>
+                  <select
+                    value={cfgForm.turnstile_theme || 'dark'}
+                    onChange={(e) =>
+                      setCfgForm({
+                        ...cfgForm,
+                        turnstile_theme: e.target.value as 'dark' | 'light' | 'auto',
+                      })
+                    }
+                    className="px-3 py-1.5 text-xs bg-white border border-[#18181B]/15 rounded-md"
+                  >
+                    <option value="dark">Oscuro (dark)</option>
+                    <option value="light">Claro (light)</option>
+                    <option value="auto">Automático (auto)</option>
+                  </select>
+                </div>
+
+                <p className="text-[11px] text-[#18181B]/65 max-w-md">
+                  La <strong>Secret Key</strong> privada de Turnstile debe configurarse
+                  únicamente como secreto en tu Cloudflare Worker (<code>TURNSTILE_SECRET_KEY</code>
+                  ), nunca en el navegador.
+                </p>
+              </div>
+            </div>
           </div>
 
           {cfgSaved && <p className="text-xs font-medium text-emerald-700">{cfgSaved}</p>}

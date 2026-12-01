@@ -247,6 +247,11 @@ export interface StoreSettings {
   auto_update_rates: boolean;
   // Métodos de pago
   payment_methods: PaymentMethodConfig[];
+  // Verificación Cloudflare Turnstile (solo clave pública y URL del Worker)
+  turnstile_enabled: boolean;
+  turnstile_site_key: string;
+  turnstile_verify_url: string;
+  turnstile_theme: 'dark' | 'light' | 'auto';
 }
 
 export interface AuthSession {

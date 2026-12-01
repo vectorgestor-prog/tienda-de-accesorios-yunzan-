@@ -21,6 +21,8 @@ import {
   formatVes,
   sanitizeUrl,
 } from '../utils/formatters';
+import { sanitizeWorkerVerifyUrl, verifyTurnstileToken } from '../utils/turnstile';
+import { TurnstileWidget } from './TurnstileWidget';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -49,6 +51,9 @@ export const CartDrawer: React.FC = () => {
   const [paymentReference, setPaymentReference] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileStatus, setTurnstileStatus] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [confirmed, setConfirmed] = useState<{
     order: Order;
     invoice: Invoice;
@@ -117,9 +122,22 @@ export const CartDrawer: React.FC = () => {
     binanceRate: activeBinanceRate,
   });
 
+  const effectiveSiteKey = (
+    settings.turnstile_site_key ||
+    import.meta.env.VITE_TURNSTILE_SITE_KEY ||
+    ''
+  ).trim();
+  const effectiveVerifyUrl = sanitizeWorkerVerifyUrl(
+    settings.turnstile_verify_url || import.meta.env.VITE_TURNSTILE_VERIFY_URL || ''
+  );
+  const turnstileActive = Boolean(
+    settings.turnstile_enabled && effectiveSiteKey && effectiveVerifyUrl
+  );
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    setTurnstileStatus('');
     if (
       !customerName.trim() ||
       !customerDocument.trim() ||
@@ -137,8 +155,37 @@ export const CartDrawer: React.FC = () => {
       return;
     }
 
+    if (turnstileActive && !turnstileToken) {
+      const msg = 'Por favor, completa la verificación de seguridad.';
+      setTurnstileStatus(msg);
+      setErrorMsg(msg);
+      return;
+    }
+
     setSubmitting(true);
     try {
+      if (turnstileActive) {
+        setTurnstileStatus('Verificando seguridad...');
+        const verifyResult = await verifyTurnstileToken({
+          verifyUrl: effectiveVerifyUrl,
+          token: turnstileToken,
+          name: customerName.trim(),
+        });
+        if (!verifyResult.success) {
+          const failMsg =
+            verifyResult.error ||
+            (verifyResult.connectionError
+              ? 'Error de conexión al verificar.'
+              : 'Verificación fallida. Intenta nuevamente.');
+          setTurnstileStatus(failMsg);
+          setErrorMsg(failMsg);
+          setTurnstileToken('');
+          setTurnstileResetKey((prev) => prev + 1);
+          return;
+        }
+        setTurnstileStatus('Verificación exitosa. Procesando solicitud...');
+      }
+
       const result = await placeOrder({
         customerName: customerName.trim(),
         customerDocument: customerDocument.trim().toUpperCase(),
@@ -150,6 +197,9 @@ export const CartDrawer: React.FC = () => {
       });
       setConfirmed(result);
       setPaymentReference('');
+      setTurnstileToken('');
+      setTurnstileStatus('');
+      setTurnstileResetKey((prev) => prev + 1);
       // Abrir WhatsApp mediante enlace seguro sin window.open
       const anchor = document.createElement('a');
       anchor.href = result.whatsappUrl;
@@ -168,6 +218,8 @@ export const CartDrawer: React.FC = () => {
   const resetAndClose = () => {
     setConfirmed(null);
     setErrorMsg('');
+    setTurnstileToken('');
+    setTurnstileStatus('');
     setCartOpen(false);
   };
 
@@ -595,6 +647,42 @@ export const CartDrawer: React.FC = () => {
                     className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
                   />
                 </div>
+
+                {turnstileActive && (
+                  <div className="p-3 rounded-md border border-[#18181B]/15 bg-white space-y-2">
+                    <p className="text-xs font-semibold text-[#18181B]">
+                      Verificación de seguridad (Cloudflare Turnstile)
+                    </p>
+                    <TurnstileWidget
+                      siteKey={effectiveSiteKey}
+                      theme={settings.turnstile_theme || 'dark'}
+                      resetTrigger={turnstileResetKey}
+                      onVerify={(token) => {
+                        setTurnstileToken(token);
+                        setTurnstileStatus('');
+                        setErrorMsg('');
+                      }}
+                      onExpire={() => {
+                        setTurnstileToken('');
+                        setTurnstileStatus('La verificación expiró. Por favor, confirma nuevamente.');
+                      }}
+                      onError={() => {
+                        setTurnstileToken('');
+                        setTurnstileStatus('No se pudo validar Turnstile. Intenta nuevamente.');
+                      }}
+                    />
+                    {turnstileStatus && (
+                      <p
+                        id="turnstile-status-msg"
+                        role="status"
+                        aria-live="polite"
+                        className="text-xs text-[#18181B]/80 font-medium"
+                      >
+                        {turnstileStatus}
+                      </p>
+                    )}
+                  </div>
+                )}
               </form>
             </>
           )}
@@ -652,7 +740,13 @@ export const CartDrawer: React.FC = () => {
               disabled={submitting || activePaymentMethods.length === 0}
               className="w-full py-3 px-4 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] disabled:opacity-50 transition-colors cursor-pointer"
             >
-              {submitting ? 'Emitiendo Factura y Pedido...' : 'Confirmar, Facturar y Enviar por WhatsApp'}
+              {submitting
+                ? turnstileActive
+                  ? 'Verificando y Emitiendo Pedido...'
+                  : 'Emitiendo Factura y Pedido...'
+                : turnstileActive
+                ? 'Verificar, Facturar y Enviar por WhatsApp'
+                : 'Confirmar, Facturar y Enviar por WhatsApp'}
             </button>
           </div>
         )}

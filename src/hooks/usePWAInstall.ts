@@ -5,20 +5,37 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
+export type InstallPlatform = 'android' | 'ios' | 'mac' | 'pc';
+
+function detectPlatform(): InstallPlatform {
+  if (typeof window === 'undefined') return 'pc';
+  const ua = window.navigator.userAgent.toLowerCase();
+  const maxTouchPoints = window.navigator.maxTouchPoints || 0;
+
+  if (/iphone|ipad|ipod/.test(ua) || (/macintosh/.test(ua) && maxTouchPoints > 1)) {
+    return 'ios';
+  }
+  if (/android/.test(ua)) {
+    return 'android';
+  }
+  if (/macintosh|mac os x/.test(ua)) {
+    return 'mac';
+  }
+  return 'pc';
+}
+
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
+  const [platform, setPlatform] = useState<InstallPlatform>('pc');
 
   useEffect(() => {
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: window-controls-overlay)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIsInstalled(isStandalone);
-
-    const userAgent = window.navigator.userAgent.toLowerCase();
-    const isIOSDevice = /iphone|ipad|ipod/.test(userAgent);
-    setIsIOS(isIOSDevice);
+    setPlatform(detectPlatform());
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -54,7 +71,8 @@ export function usePWAInstall() {
   return {
     isInstallable: !!deferredPrompt,
     isInstalled,
-    isIOS,
+    platform,
+    isIOS: platform === 'ios',
     install,
   };
 }

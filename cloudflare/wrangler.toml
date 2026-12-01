@@ -1,0 +1,6 @@
+name = "yunzan-turnstile-verify"
+main = "turnstile-worker.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+ALLOWED_ORIGIN = "https://vectorgestor-prog.github.io"

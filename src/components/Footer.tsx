@@ -69,8 +69,11 @@ export const Footer: React.FC = () => {
           <p className="text-xs text-[#FAF7F2]/65 max-w-md leading-relaxed">
             {settings.store_address}
           </p>
-          <div className="pt-1">
-            <PWAInstallButton />
+          <div className="pt-1 space-y-1.5">
+            <PWAInstallButton variant="footer" />
+            <p className="text-[11px] text-[#FAF7F2]/55">
+              Disponible para instalar en Android, iPhone, iPad, Mac y PC.
+            </p>
           </div>
         </div>
 

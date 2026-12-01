@@ -35,6 +35,7 @@ import {
   readCachedExchangeRates,
   shouldAutoRefreshRates,
 } from '../utils/exchangeRates';
+import { sanitizeWorkerVerifyUrl } from '../utils/turnstile';
 
 const STORAGE_KEYS = {
   CART: 'yunzan_cart_v1',
@@ -1066,6 +1067,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const saveSettings = useCallback(
     async (next: StoreSettings) => {
+      const rawVerifyUrl = String(next.turnstile_verify_url || '').trim();
+      const safeVerifyUrl = rawVerifyUrl ? sanitizeWorkerVerifyUrl(rawVerifyUrl) : '';
+      if (rawVerifyUrl && !safeVerifyUrl) {
+        throw new Error(
+          'La URL del Worker de Turnstile debe comenzar por https:// (o http://localhost en pruebas).'
+        );
+      }
+      const siteKey = String(next.turnstile_site_key || '').trim();
+      const turnstileEnabled = Boolean(next.turnstile_enabled);
+      const effectiveKey = siteKey || import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
+      const effectiveUrl =
+        safeVerifyUrl ||
+        sanitizeWorkerVerifyUrl(import.meta.env.VITE_TURNSTILE_VERIFY_URL || '');
+      if (turnstileEnabled && (!effectiveKey || !effectiveUrl)) {
+        throw new Error(
+          'Para activar Cloudflare Turnstile debes indicar la Site Key pública y la URL del Worker (/verify).'
+        );
+      }
+
       const sanitized: StoreSettings = {
         ...next,
         shipping_cost: Math.max(0, Number(next.shipping_cost) || 0),
@@ -1083,6 +1103,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               }))
               .filter((pm) => pm.name.length > 0)
           : [],
+        turnstile_enabled: turnstileEnabled,
+        turnstile_site_key: siteKey,
+        turnstile_verify_url: safeVerifyUrl,
+        turnstile_theme:
+          next.turnstile_theme === 'light' || next.turnstile_theme === 'auto'
+            ? next.turnstile_theme
+            : 'dark',
         store_lat: Math.min(90, Math.max(-90, Number(next.store_lat) || 10.4959)),
         store_lng: Math.min(180, Math.max(-180, Number(next.store_lng) || -66.8781)),
       };

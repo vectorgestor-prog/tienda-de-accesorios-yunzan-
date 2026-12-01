@@ -25,6 +25,8 @@ export default defineConfig(({ command }) => {
           theme_color: '#18181B',
           background_color: '#FAF7F2',
           display: 'standalone',
+          orientation: 'any',
+          categories: ['shopping', 'lifestyle'],
           start_url: './',
           scope: './',
           icons: [

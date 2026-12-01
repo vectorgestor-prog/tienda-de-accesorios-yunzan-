@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Menu, ShoppingBag, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { sanitizeUrl } from '../utils/formatters';
+import { PWAInstallButton } from './PWAInstallButton';
 
 export const Navbar: React.FC = () => {
   const { cart, setCartOpen, settings } = useStore();
@@ -61,8 +62,11 @@ export const Navbar: React.FC = () => {
           ))}
         </nav>
 
-        {/* Zone 3: Primary Action (Cart) + Mobile Toggle */}
+        {/* Zone 3: Install App + Primary Action (Cart) + Mobile Toggle */}
         <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden sm:block">
+            <PWAInstallButton variant="navbar" />
+          </div>
           <button
             type="button"
             onClick={() => setCartOpen(true)}
@@ -104,6 +108,12 @@ export const Navbar: React.FC = () => {
               {link.label}
             </Link>
           ))}
+          <div className="pt-2">
+            <PWAInstallButton
+              variant="mobile-menu"
+              onAction={() => setMobileOpen(false)}
+            />
+          </div>
         </nav>
       )}
     </header>

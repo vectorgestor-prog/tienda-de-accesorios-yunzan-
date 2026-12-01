@@ -118,4 +118,17 @@ where lower(email) = 'vectorgestor@gmail.com';
 
 ---
 
+## 6. Seguridad Anti-Bot con Cloudflare Turnstile
+
+1. La carpeta `cloudflare/` incluye `turnstile-worker.js` y `wrangler.toml` ya configurados con CORS restringido a **`https://vectorgestor-prog.github.io`**.
+2. Despliega el Worker en Cloudflare:
+   ```bash
+   cd cloudflare
+   npx wrangler secret put TURNSTILE_SECRET_KEY
+   npx wrangler deploy
+   ```
+3. Configura la **Site Key pública** y la **URL del Worker (`/verify`)** desde `#/admin → Configuración → Seguridad de Pedidos (Cloudflare Turnstile)` o mediante los secretos `VITE_TURNSTILE_SITE_KEY` y `VITE_TURNSTILE_VERIFY_URL` en GitHub Actions.
+
+---
+
 **Desarrollado por Carlos Smith Zambrano Gonzalez – Desarrollo de Software | empresaalhadiqainvest@gmail.com | WhatsApp 0422-0273766**
