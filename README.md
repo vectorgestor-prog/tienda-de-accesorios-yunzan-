@@ -25,24 +25,27 @@ Tienda online estática, responsive (mobile-first), instalable como PWA y lista 
 │   │   ├── FlashDeals.tsx         # Ofertas relámpago con cuenta regresiva
 │   │   ├── Footer.tsx             # Sellos de confianza, botón PWA y firma
 │   │   ├── HeroBanner.tsx         # Banner rotativo editorial
+│   │   ├── InvoiceModal.tsx       # Factura Digital imprimible (normativa Venezuela SENIAT)
 │   │   ├── Navbar.tsx             # Barra de navegación principal
-│   │   ├── ProductCard.tsx        # Tarjeta de producto con % descuento y stock bajo
-│   │   ├── ProductDetailModal.tsx # Galería multi-imagen con zoom y variantes
+│   │   ├── ProductCard.tsx        # Tarjeta de producto con % descuento, stock bajo y precio Bs. BCV
+│   │   ├── ProductDetailModal.tsx # Galería multi-imagen con zoom, variantes y tasas BCV/Binance
 │   │   ├── PWAInstallButton.tsx   # Prompt de instalación PWA y detector offline
+│   │   ├── RatesBar.tsx           # Ticker diario oficial BCV y Binance P2P USDT/Bs
 │   │   ├── StoreLocationMap.tsx   # Ubicación de la sede en Google Maps
 │   │   └── WhatsAppFab.tsx        # Botón flotante de WhatsApp
 │   ├── context/StoreContext.tsx   # Estado global sincronizado con Supabase + fallback local
-│   ├── data/seedData.ts           # 12 productos de ejemplo, categorías, banners y reseñas
+│   ├── data/seedData.ts           # 12 productos de ejemplo, métodos de pago y facturas demo
 │   ├── hooks/                     # usePWAInstall, useOnlineStatus
 │   ├── lib/supabase.ts            # Cliente Supabase seguro (solo clave anon pública)
 │   ├── pages/
 │   │   ├── HomePage.tsx           # Tienda pública con buscador, filtros y sede en mapa
 │   │   ├── TrackOrderPage.tsx     # Seguimiento de pedido con línea de tiempo (YZ-XXXXX)
-│   │   ├── ClientPortalPage.tsx   # Registro CRM, carga KYC WebP y panel del cliente
-│   │   └── AdminPage.tsx          # Panel Súper Usuario (/admin)
+│   │   ├── ClientPortalPage.tsx   # Registro CRM, carga KYC WebP y facturas digitales del cliente
+│   │   └── AdminPage.tsx          # Panel Súper Usuario (/admin) con libro de ventas y tasas
 │   ├── types/index.ts             # Tipos TypeScript
 │   └── utils/
-│       ├── formatters.ts          # Moneda, descuentos, generador de enlaces WhatsApp
+│       ├── exchangeRates.ts       # Sincronización diaria automática BCV Oficial y Binance P2P USDT
+│       ├── formatters.ts          # Desglose fiscal IVA/IGTF, moneda USD/Bs/USDT y enlaces WhatsApp
 │       └── imageCompressor.ts     # Compresión automática en navegador a WebP (máx. 800px)
 ├── .env.example
 ├── index.html
@@ -57,8 +60,8 @@ Tienda online estática, responsive (mobile-first), instalable como PWA y lista 
 
 1. Crea una cuenta y un nuevo proyecto en [Supabase](https://supabase.com).
 2. Ve a **SQL Editor** → **New Query**, pega el contenido completo de `supabase/schema.sql` y haz clic en **Run**.
-   - Esto crea todas las tablas (`profiles`, `store_settings`, `categories`, `banners`, `products`, `crm_customers`, `orders`, `completed_transactions`, `reviews`).
-   - Crea las funciones RPC seguras `place_store_order` (genera códigos secuenciales `YZ-00123` con código de socio `smith solutions` y origen `Web Oficial`), `track_store_order` y el trigger automático que registra cada pedido marcado como `Entregado` en `completed_transactions`.
+   - Esto crea todas las tablas (`profiles`, `store_settings`, `categories`, `banners`, `products`, `crm_customers`, `orders`, `invoices`, `completed_transactions`, `reviews`).
+   - Crea las funciones RPC seguras `place_store_order` (genera códigos secuenciales `YZ-00123`, emite la Factura Digital SENIAT con `N° Factura` y `N° de Control`, código de socio `smith solutions` y origen `Web Oficial`), `track_store_order` y el trigger automático que registra cada pedido marcado como `Entregado` en `completed_transactions`.
    - Configura **Row Level Security (RLS)** para que **solo el rol `admin`** pueda modificar productos, banners, categorías, pedidos, aprobación KYC y configuración de tienda.
    - Crea los buckets de Storage `product-images` (lectura pública) y `kyc-docs` (privado: solo el cliente dueño y el administrador acceden mediante URLs firmadas).
 3. Copia tus credenciales públicas en **Project Settings → API**:

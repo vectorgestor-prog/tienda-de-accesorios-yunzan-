@@ -12,6 +12,36 @@ export type CustomerSegment = 'Minorista' | 'Mayorista' | 'VIP';
 
 export type UserRole = 'customer' | 'admin';
 
+export type PaymentMethodId =
+  | 'pago_movil'
+  | 'transferencia_bs'
+  | 'binance_usdt'
+  | 'zelle'
+  | 'efectivo_usd'
+  | 'punto_efectivo_bs';
+
+export type PaymentCurrencyMode = 'VES_BCV' | 'USDT_BINANCE' | 'USD';
+
+export interface PaymentMethodConfig {
+  id: PaymentMethodId;
+  name: string;
+  currency_mode: PaymentCurrencyMode;
+  details: string;
+  apply_igtf: boolean;
+  active: boolean;
+}
+
+export interface ExchangeRatesSnapshot {
+  bcv_rate: number;
+  binance_usdt_rate: number;
+  parallel_rate: number;
+  bcv_updated_at: string;
+  binance_updated_at: string;
+  fetched_date: string; // YYYY-MM-DD in America/Caracas
+  source_bcv: string;
+  source_binance: string;
+}
+
 export interface ProductVariants {
   colors: string[];
   sizes: string[];
@@ -80,10 +110,18 @@ export interface Order {
   order_source: string;
   customer_user_id?: string | null;
   customer_name: string;
+  customer_document?: string;
   customer_phone: string;
   customer_address: string;
   customer_notes: string;
   internal_notes: string;
+  payment_method?: PaymentMethodId;
+  payment_method_label?: string;
+  payment_reference?: string;
+  bcv_rate?: number;
+  binance_rate?: number;
+  igtf_amount?: number;
+  total_ves?: number;
   items: OrderItem[];
   subtotal: number;
   shipping_cost: number;
@@ -91,6 +129,46 @@ export interface Order {
   status: OrderStatus;
   created_at: string;
   updated_at: string;
+}
+
+export type InvoiceStatus = 'Emitida' | 'Pagada' | 'Anulada';
+
+export interface Invoice {
+  id: string;
+  invoice_number: string; // Ej. 00000123
+  control_number: string; // Ej. 00-00000123
+  order_id?: string | null;
+  order_code: string;
+  partner_code: string;
+  order_source: string;
+  issuer_razon_social: string;
+  issuer_rif: string;
+  issuer_address: string;
+  issuer_phone: string;
+  customer_user_id?: string | null;
+  customer_name: string;
+  customer_document: string; // Ej. V-00.000.001 o J-...
+  customer_phone: string;
+  customer_address: string;
+  items: OrderItem[];
+  taxable_base_usd: number;
+  iva_percent: number;
+  iva_amount_usd: number;
+  exempt_amount_usd: number;
+  shipping_cost_usd: number;
+  igtf_percent: number;
+  igtf_amount_usd: number;
+  total_usd: number;
+  bcv_rate: number;
+  binance_rate: number;
+  iva_amount_ves: number;
+  total_ves_bcv: number;
+  total_ves_binance: number;
+  payment_method: PaymentMethodId;
+  payment_method_label: string;
+  payment_reference: string;
+  status: InvoiceStatus;
+  issued_at: string;
 }
 
 export interface CompletedTransaction {
@@ -161,6 +239,19 @@ export interface StoreSettings {
   store_lng: number;
   store_hours: string;
   flash_sale_end: string;
+  // Fiscal Venezuela (SENIAT)
+  fiscal_razon_social: string;
+  fiscal_rif: string;
+  iva_percent: number;
+  igtf_percent: number;
+  enable_igtf: boolean;
+  // Tasas diarias BCV & Binance
+  bcv_rate: number;
+  binance_usdt_rate: number;
+  rates_updated_at: string;
+  auto_update_rates: boolean;
+  // Métodos de pago
+  payment_methods: PaymentMethodConfig[];
 }
 
 export interface AuthSession {

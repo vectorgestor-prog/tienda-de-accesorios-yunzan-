@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Clock,
   FileCheck2,
+  FileText,
   LogOut,
   Receipt,
   Shield,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { KYCStatus } from '../types';
-import { formatBytes, formatMoney } from '../utils/formatters';
+import { formatBytes, formatMoney, formatVes } from '../utils/formatters';
 import { getSignedKycUrl, uploadWebPImage } from '../utils/imageCompressor';
 
 const KYC_LABELS: Record<KYCStatus, { label: string; desc: string; colorClass: string }> = {
@@ -49,6 +50,8 @@ export const ClientPortalPage: React.FC = () => {
     logout,
     crmCustomers,
     orders,
+    invoices,
+    setSelectedInvoice,
     transactions,
     upsertMyCRMProfile,
     settings,
@@ -292,6 +295,11 @@ export const ClientPortalPage: React.FC = () => {
     (o) =>
       o.customer_user_id === authSession.userId ||
       (myCrm && o.customer_phone === myCrm.phone)
+  );
+  const myInvoices = invoices.filter(
+    (inv) =>
+      inv.customer_user_id === authSession.userId ||
+      (myCrm && inv.customer_phone === myCrm.phone)
   );
   const myTransactions = transactions.filter(
     (t) =>
@@ -562,32 +570,93 @@ export const ClientPortalPage: React.FC = () => {
               </p>
             ) : (
               <div className="space-y-3">
-                {myOrders.map((ord) => (
+                {myOrders.map((ord) => {
+                  const linkedInv = myInvoices.find((i) => i.order_code === ord.order_code);
+                  return (
+                    <div
+                      key={ord.id}
+                      className="p-4 rounded-lg border border-[#18181B]/10 bg-[#FAF7F2] flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <p className="font-mono text-sm font-bold text-[#18181B]">{ord.order_code}</p>
+                        <p className="text-xs text-[#18181B]/60 mt-0.5">
+                          {ord.status} ·{' '}
+                          <span className="tabular-nums font-semibold text-[#18181B]">
+                            {formatMoney(ord.total, settings.currency_symbol)}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-[#18181B]/55 mt-0.5">
+                          {ord.payment_method_label || ord.order_source || 'Web Oficial'} · Socio:{' '}
+                          <span className="font-mono text-[#9A7B36]">
+                            {ord.partner_code || settings.partner_code}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {linkedInv && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedInvoice(linkedInv)}
+                            className="px-2.5 py-1.5 rounded border border-[#18181B]/20 text-xs font-medium text-[#18181B] hover:bg-white whitespace-nowrap cursor-pointer"
+                          >
+                            Factura
+                          </button>
+                        )}
+                        <Link
+                          to={`/seguir?code=${encodeURIComponent(ord.order_code)}`}
+                          className="px-3 py-1.5 rounded bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] whitespace-nowrap shrink-0"
+                        >
+                          Seguir
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b border-[#18181B]/10">
+              <FileText className="w-5 h-5 text-[#9A7B36]" />
+              <h2 className="font-serif text-xl font-semibold text-[#18181B]">
+                Mis Facturas Digitales (SENIAT)
+              </h2>
+            </div>
+
+            {myInvoices.length === 0 ? (
+              <p className="text-sm text-[#18181B]/65 py-6 text-center">
+                Aún no tienes facturas digitales emitidas en este perfil.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {myInvoices.map((inv) => (
                   <div
-                    key={ord.id}
+                    key={inv.id}
                     className="p-4 rounded-lg border border-[#18181B]/10 bg-[#FAF7F2] flex items-center justify-between gap-3"
                   >
-                    <div>
-                      <p className="font-mono text-sm font-bold text-[#18181B]">{ord.order_code}</p>
-                      <p className="text-xs text-[#18181B]/60 mt-0.5">
-                        {ord.status} ·{' '}
-                        <span className="tabular-nums font-semibold text-[#18181B]">
-                          {formatMoney(ord.total, settings.currency_symbol)}
-                        </span>
+                    <div className="min-w-0">
+                      <p className="font-mono text-xs font-bold text-[#18181B]">
+                        Factura N° {inv.invoice_number} · {inv.order_code}
                       </p>
-                      <p className="text-[11px] text-[#18181B]/55 mt-0.5">
-                        {ord.order_source || 'Web Oficial'} · Socio:{' '}
-                        <span className="font-mono text-[#9A7B36]">
-                          {ord.partner_code || settings.partner_code}
+                      <p className="text-[11px] text-[#18181B]/60 mt-0.5 truncate">
+                        Ctrl: <span className="font-mono">{inv.control_number}</span> · {inv.payment_method_label}
+                      </p>
+                      <p className="text-xs font-mono font-semibold text-[#18181B] mt-1 tabular-nums">
+                        {formatMoney(inv.total_usd, settings.currency_symbol)} ·{' '}
+                        <span className="text-[#9A7B36]">
+                          {formatVes(inv.total_usd, inv.bcv_rate)}
                         </span>
                       </p>
                     </div>
-                    <Link
-                      to={`/seguir?code=${encodeURIComponent(ord.order_code)}`}
-                      className="px-3 py-1.5 rounded bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] whitespace-nowrap shrink-0"
+                    <button
+                      type="button"
+                      onClick={() => setSelectedInvoice(inv)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      Seguir
-                    </Link>
+                      <FileText className="w-3.5 h-3.5 text-[#C9A962]" />
+                      Ver / PDF
+                    </button>
                   </div>
                 ))}
               </div>

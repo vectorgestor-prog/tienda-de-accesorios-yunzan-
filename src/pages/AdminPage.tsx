@@ -6,6 +6,7 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  FileText,
   Image as ImageIcon,
   LayoutDashboard,
   Lock,
@@ -15,6 +16,7 @@ import {
   Package,
   Plus,
   Receipt,
+  RefreshCw,
   Settings,
   ShoppingBag,
   Trash2,
@@ -23,11 +25,19 @@ import {
 } from 'lucide-react';
 import { AdminCRMPanel } from '../components/AdminCRMPanel';
 import { useStore } from '../context/StoreContext';
-import { Banner, Category, OrderStatus, Product, StoreSettings } from '../types';
+import {
+  Banner,
+  Category,
+  InvoiceStatus,
+  OrderStatus,
+  Product,
+  StoreSettings,
+} from '../types';
 import {
   buildCustomerWhatsAppUrl,
   formatBytes,
   formatMoney,
+  formatVes,
   sanitizeCsvCell,
   sanitizeUrl,
 } from '../utils/formatters';
@@ -38,6 +48,7 @@ type AdminTab =
   | 'productos'
   | 'catalogos'
   | 'pedidos'
+  | 'facturas'
   | 'transacciones'
   | 'crm'
   | 'config';
@@ -51,6 +62,8 @@ const ORDER_STATUSES: OrderStatus[] = [
   'Cancelado',
 ];
 
+const INVOICE_STATUSES: InvoiceStatus[] = ['Emitida', 'Pagada', 'Anulada'];
+
 export const AdminPage: React.FC = () => {
   const {
     authSession,
@@ -63,9 +76,14 @@ export const AdminPage: React.FC = () => {
     categories,
     banners,
     orders,
+    invoices,
+    setSelectedInvoice,
     transactions,
     crmCustomers,
     settings,
+    rates,
+    ratesLoading,
+    refreshExchangeRates,
     saveProduct,
     deleteProduct,
     saveCategory,
@@ -73,6 +91,7 @@ export const AdminPage: React.FC = () => {
     saveBanner,
     deleteBanner,
     updateOrderStatus,
+    updateInvoiceStatus,
     saveSettings,
     seedDemoCatalogToSupabase,
   } = useStore();
@@ -102,6 +121,8 @@ export const AdminPage: React.FC = () => {
     active: true,
   });
   const [prodMsg, setProdMsg] = useState('');
+  const [prodError, setProdError] = useState('');
+  const [prodBusy, setProdBusy] = useState(false);
 
   // Category & Banner Forms
   const [catForm, setCatForm] = useState<Omit<Category, 'id'> & { id?: string }>({
@@ -121,9 +142,10 @@ export const AdminPage: React.FC = () => {
     active: true,
   });
 
-  // Order Filters & Notes
+  // Order & Invoice Filters & Notes
   const [orderStatusFilter, setOrderStatusFilter] = useState<'all' | OrderStatus>('all');
   const [orderSearch, setOrderSearch] = useState('');
+  const [invoiceSearch, setInvoiceSearch] = useState('');
   const [txnSearch, setTxnSearch] = useState('');
   const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
 
@@ -268,59 +290,94 @@ export const AdminPage: React.FC = () => {
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    const slug =
+    setProdMsg('');
+    setProdError('');
+
+    const rawPrice = Number(String(prodForm.price).replace(',', '.'));
+    if (!Number.isFinite(rawPrice) || rawPrice < 0) {
+      setProdError('Ingresa un precio válido mayor o igual a 0.');
+      return;
+    }
+
+    const rawSaleStr = String(prodForm.sale_price ?? '').trim().replace(',', '.');
+    let parsedSalePrice: number | null = null;
+    if (rawSaleStr !== '') {
+      const n = Number(rawSaleStr);
+      if (!Number.isFinite(n) || n < 0) {
+        setProdError('El Precio Oferta debe ser un número válido o quedar vacío.');
+        return;
+      }
+      parsedSalePrice = n > 0 ? Math.round(n * 100) / 100 : null;
+    }
+
+    const baseSlug =
       prodForm.slug.trim() ||
       prodForm.name
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
         .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)/g, '');
+        .replace(/(^-|-$)/g, '') ||
+      `producto-${Date.now()}`;
 
-    await saveProduct({
-      id: editingProductId,
-      name: prodForm.name.trim(),
-      slug,
-      description: prodForm.description.trim(),
-      category_slug: prodForm.category_slug,
-      price: Number(prodForm.price),
-      sale_price: prodForm.sale_price === '' ? null : Number(prodForm.sale_price),
-      stock: Number(prodForm.stock),
-      images: prodForm.images,
-      variants: {
-        colors: prodForm.colorsText
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-        sizes: prodForm.sizesText
-          .split(',')
-          .map((s) => s.trim())
-          .filter(Boolean),
-      },
-      featured: prodForm.featured,
-      best_seller: prodForm.best_seller,
-      flash_deal: prodForm.flash_deal,
-      active: prodForm.active,
-    });
+    const slugExists = products.some(
+      (p) => p.slug === baseSlug && p.id !== editingProductId
+    );
+    const slug = slugExists ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
 
-    setEditingProductId(undefined);
-    setProdForm({
-      name: '',
-      slug: '',
-      description: '',
-      category_slug: categories[0]?.slug || 'pelucas-naturales',
-      price: 45,
-      sale_price: '',
-      stock: 10,
-      images: [],
-      colorsText: 'Castaño Chocolate, Negro Natural',
-      sizesText: 'Estándar',
-      featured: false,
-      best_seller: false,
-      flash_deal: false,
-      active: true,
-    });
-    setProdMsg('Producto guardado correctamente.');
+    setProdBusy(true);
+    try {
+      await saveProduct({
+        id: editingProductId,
+        name: prodForm.name.trim(),
+        slug,
+        description: prodForm.description.trim(),
+        category_slug: prodForm.category_slug || categories[0]?.slug || 'pelucas-naturales',
+        price: Math.round(rawPrice * 100) / 100,
+        sale_price: parsedSalePrice,
+        stock: Math.max(0, Math.floor(Number(prodForm.stock) || 0)),
+        images: prodForm.images,
+        variants: {
+          colors: prodForm.colorsText
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+          sizes: prodForm.sizesText
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean),
+        },
+        featured: prodForm.featured,
+        best_seller: prodForm.best_seller,
+        flash_deal: prodForm.flash_deal,
+        active: prodForm.active,
+      });
+
+      setEditingProductId(undefined);
+      setProdForm({
+        name: '',
+        slug: '',
+        description: '',
+        category_slug: categories[0]?.slug || 'pelucas-naturales',
+        price: 45,
+        sale_price: '',
+        stock: 10,
+        images: [],
+        colorsText: 'Castaño Chocolate, Negro Natural',
+        sizesText: 'Estándar',
+        featured: false,
+        best_seller: false,
+        flash_deal: false,
+        active: true,
+      });
+      setProdMsg('Producto guardado correctamente.');
+    } catch (err) {
+      setProdError(
+        err instanceof Error ? err.message : 'No se pudo guardar el producto.'
+      );
+    } finally {
+      setProdBusy(false);
+    }
   };
 
   const startEditProduct = (p: Product) => {
@@ -372,6 +429,70 @@ export const AdminPage: React.FC = () => {
       .toLowerCase()
       .includes(q);
   });
+
+  const filteredInvoices = invoices.filter((inv) => {
+    const q = invoiceSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${inv.invoice_number} ${inv.control_number} ${inv.order_code} ${inv.customer_name} ${inv.customer_document} ${inv.payment_method_label}`
+      .toLowerCase()
+      .includes(q);
+  });
+
+  const activeInvoices = invoices.filter((i) => i.status !== 'Anulada');
+  const totalInvoicedUsd = activeInvoices.reduce((sum, i) => sum + i.total_usd, 0);
+  const totalIvaUsd = activeInvoices.reduce((sum, i) => sum + i.iva_amount_usd, 0);
+
+  const exportInvoicesCsv = () => {
+    const headers = [
+      'Nro Factura',
+      'Nro Control',
+      'Codigo Pedido',
+      'Fecha Emision',
+      'Estado',
+      'Cliente',
+      'CI / RIF',
+      'Metodo de Pago',
+      'Referencia Pago',
+      'Base Imponible USD',
+      'IVA 16% USD',
+      'IGTF USD',
+      'Total USD',
+      'Tasa BCV',
+      'Total Bs BCV',
+      'Tasa Binance USDT',
+    ];
+    const rows = filteredInvoices.map((inv) => [
+      sanitizeCsvCell(inv.invoice_number),
+      sanitizeCsvCell(inv.control_number),
+      sanitizeCsvCell(inv.order_code),
+      sanitizeCsvCell(inv.issued_at),
+      sanitizeCsvCell(inv.status),
+      sanitizeCsvCell(inv.customer_name),
+      sanitizeCsvCell(inv.customer_document),
+      sanitizeCsvCell(inv.payment_method_label),
+      sanitizeCsvCell(inv.payment_reference),
+      sanitizeCsvCell(inv.taxable_base_usd.toFixed(2)),
+      sanitizeCsvCell(inv.iva_amount_usd.toFixed(2)),
+      sanitizeCsvCell(inv.igtf_amount_usd.toFixed(2)),
+      sanitizeCsvCell(inv.total_usd.toFixed(2)),
+      sanitizeCsvCell(inv.bcv_rate.toFixed(2)),
+      sanitizeCsvCell(inv.total_ves_bcv.toFixed(2)),
+      sanitizeCsvCell(inv.binance_rate.toFixed(2)),
+    ]);
+    const csvContent = [
+      headers.map(sanitizeCsvCell).join(','),
+      ...rows.map((r) => r.join(',')),
+    ].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `yunzan-facturas-seniat-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
 
   const completedRevenue = transactions.reduce((sum, t) => sum + t.total, 0);
 
@@ -464,6 +585,7 @@ export const AdminPage: React.FC = () => {
               icon: <ImageIcon className="w-4 h-4" />,
             },
             { id: 'pedidos', label: 'Pedidos', icon: <ShoppingBag className="w-4 h-4" /> },
+            { id: 'facturas', label: 'Facturas', icon: <FileText className="w-4 h-4" /> },
             {
               id: 'transacciones',
               label: 'Transacciones',
@@ -520,6 +642,34 @@ export const AdminPage: React.FC = () => {
                 {pendingKycCount}
               </p>
             </div>
+          </div>
+
+          <div className="bg-white border border-[#18181B]/10 rounded-lg p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div>
+                <p className="text-xs text-[#18181B]/60">Tasa Oficial BCV (Auto-actualización diaria)</p>
+                <p className="font-mono text-xl font-bold tabular-nums text-[#18181B] mt-0.5">
+                  Bs. {rates.bcv_rate.toFixed(2)} / USD
+                </p>
+                <p className="text-[11px] text-[#18181B]/55">{rates.source_bcv}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#18181B]/60">Cotización Binance P2P (USDT en Bs.)</p>
+                <p className="font-mono text-xl font-bold tabular-nums text-[#9A7B36] mt-0.5">
+                  Bs. {rates.binance_usdt_rate.toFixed(2)} / USDT
+                </p>
+                <p className="text-[11px] text-[#18181B]/55">{rates.source_binance}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={ratesLoading}
+              onClick={() => refreshExchangeRates(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-[#18181B]/20 text-xs font-semibold text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer self-start sm:self-center"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${ratesLoading ? 'animate-spin' : ''}`} />
+              {ratesLoading ? 'Consultando APIs...' : 'Sincronizar BCV & Binance'}
+            </button>
           </div>
 
           <div className="bg-white border border-[#18181B]/10 rounded-lg p-6">
@@ -614,7 +764,7 @@ export const AdminPage: React.FC = () => {
                 </label>
                 <input
                   type="number"
-                  step="0.01"
+                  step="any"
                   min={0}
                   required
                   value={prodForm.price}
@@ -627,9 +777,9 @@ export const AdminPage: React.FC = () => {
                   Precio Oferta (opcional)
                 </label>
                 <input
-                  type="number"
-                  step="0.01"
-                  min={0}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Opcional (ej. 35.00)"
                   value={prodForm.sale_price}
                   onChange={(e) => setProdForm({ ...prodForm, sale_price: e.target.value })}
                   className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
@@ -716,6 +866,11 @@ export const AdminPage: React.FC = () => {
                   ))}
                 </div>
               )}
+              {prodError && (
+                <p className="text-xs text-[#B91C1C] bg-red-50 border border-red-200 rounded p-2 mt-1.5">
+                  {prodError}
+                </p>
+              )}
               {prodMsg && <p className="text-xs text-emerald-700 mt-1.5">{prodMsg}</p>}
             </div>
 
@@ -757,9 +912,14 @@ export const AdminPage: React.FC = () => {
             <div className="flex gap-2 pt-2">
               <button
                 type="submit"
-                className="flex-1 py-2.5 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] cursor-pointer"
+                disabled={prodBusy}
+                className="flex-1 py-2.5 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] disabled:opacity-50 cursor-pointer"
               >
-                {editingProductId ? 'Actualizar Producto' : 'Crear Producto'}
+                {prodBusy
+                  ? 'Guardando...'
+                  : editingProductId
+                  ? 'Actualizar Producto'
+                  : 'Crear Producto'}
               </button>
               {editingProductId && (
                 <button
@@ -979,6 +1139,7 @@ export const AdminPage: React.FC = () => {
           <div className="space-y-4">
             {filteredOrders.map((ord) => {
               const noteVal = draftNotes[ord.id] ?? ord.internal_notes;
+              const linkedInvoice = invoices.find((inv) => inv.order_code === ord.order_code);
               return (
                 <div
                   key={ord.id}
@@ -999,15 +1160,38 @@ export const AdminPage: React.FC = () => {
                         </span>
                       </div>
                       <p className="text-sm font-medium mt-1">
-                        {ord.customer_name} · {ord.customer_phone}
+                        {ord.customer_name}
+                        {ord.customer_document ? ` (${ord.customer_document})` : ''} · {ord.customer_phone}
                       </p>
                       <p className="text-xs text-[#18181B]/65">{ord.customer_address}</p>
+                      {ord.payment_method_label && (
+                        <p className="text-xs text-[#18181B]/75 mt-1">
+                          Pago: <strong>{ord.payment_method_label}</strong>
+                          {ord.payment_reference ? (
+                            <> · Ref: <span className="font-mono">{ord.payment_reference}</span></>
+                          ) : null}
+                          {ord.total_ves ? (
+                            <> · <span className="font-mono">Bs. {ord.total_ves.toLocaleString('es-VE', { minimumFractionDigits: 2 })}</span></>
+                          ) : null}
+                        </p>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
                       <span className="font-mono text-base font-bold tabular-nums mr-2">
                         {formatMoney(ord.total, settings.currency_symbol)}
                       </span>
+
+                      {linkedInvoice && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedInvoice(linkedInvoice)}
+                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-[#18181B]/20 text-xs font-semibold text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-[#9A7B36]" />
+                          Ver Factura
+                        </button>
+                      )}
 
                       <select
                         aria-label={`Estado de pedido ${ord.order_code}`}
@@ -1060,6 +1244,132 @@ export const AdminPage: React.FC = () => {
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* TAB 4A: FACTURAS DIGITALES (NORMATIVA VENEZUELA SENIAT) */}
+      {tab === 'facturas' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-white border border-[#18181B]/10 rounded-lg p-5">
+              <p className="text-xs text-[#18181B]/60">Facturas Digitales Emitidas</p>
+              <p className="font-mono text-2xl font-bold tabular-nums text-[#18181B] mt-1">
+                {activeInvoices.length}
+              </p>
+            </div>
+            <div className="bg-white border border-[#18181B]/10 rounded-lg p-5">
+              <p className="text-xs text-[#18181B]/60">Total Facturado ({settings.currency_symbol} / Bs. BCV)</p>
+              <p className="font-mono text-2xl font-bold tabular-nums text-emerald-700 mt-1">
+                {formatMoney(totalInvoicedUsd, settings.currency_symbol)}
+              </p>
+              <p className="text-xs font-mono text-[#18181B]/60 mt-0.5">
+                {formatVes(totalInvoicedUsd, rates.bcv_rate)}
+              </p>
+            </div>
+            <div className="bg-white border border-[#18181B]/10 rounded-lg p-5">
+              <p className="text-xs text-[#18181B]/60">Débito Fiscal IVA ({settings.iva_percent}%)</p>
+              <p className="font-mono text-2xl font-bold tabular-nums text-[#9A7B36] mt-1">
+                {formatMoney(totalIvaUsd, settings.currency_symbol)}
+              </p>
+              <p className="text-xs font-mono text-[#18181B]/60 mt-0.5">
+                {formatVes(totalIvaUsd, rates.bcv_rate)}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#18181B]/10 rounded-lg p-4 flex flex-col sm:flex-row gap-3 justify-between items-stretch sm:items-center">
+            <input
+              type="search"
+              value={invoiceSearch}
+              onChange={(e) => setInvoiceSearch(e.target.value)}
+              placeholder="Buscar por N° Factura, Control, CI/RIF, cliente o método..."
+              className="w-full sm:max-w-sm px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+            />
+            <button
+              type="button"
+              onClick={exportInvoicesCsv}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <Download className="w-4 h-4" />
+              Exportar Libro Ventas CSV
+            </button>
+          </div>
+
+          {filteredInvoices.length === 0 ? (
+            <div className="bg-white border border-[#18181B]/10 rounded-lg p-10 text-center space-y-2">
+              <FileText className="w-8 h-8 text-[#18181B]/25 mx-auto" />
+              <p className="text-sm text-[#18181B]/65">
+                No se encontraron facturas digitales registradas.
+              </p>
+            </div>
+          ) : (
+            <div className="bg-white border border-[#18181B]/10 rounded-lg divide-y divide-[#18181B]/10">
+              {filteredInvoices.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className="font-mono text-sm font-bold text-[#18181B]">
+                        Factura N° {inv.invoice_number}
+                      </span>
+                      <span className="font-mono text-xs text-[#B91C1C]">
+                        Ctrl {inv.control_number}
+                      </span>
+                      <span className="font-mono text-xs text-[#18181B]/60">
+                        Pedido {inv.order_code}
+                      </span>
+                    </div>
+                    <p className="text-sm font-medium text-[#18181B]">
+                      {inv.customer_name} ·{' '}
+                      <span className="font-mono text-xs">{inv.customer_document || 'Sin RIF/CI'}</span>
+                    </p>
+                    <p className="text-xs text-[#18181B]/65">
+                      {inv.payment_method_label}
+                      {inv.payment_reference ? ` · Ref. ${inv.payment_reference}` : ''} · Emitida:{' '}
+                      {new Date(inv.issued_at).toLocaleString('es-VE')}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <div className="text-left md:text-right mr-2">
+                      <p className="font-mono text-base font-bold tabular-nums text-[#18181B]">
+                        {formatMoney(inv.total_usd, settings.currency_symbol)}
+                      </p>
+                      <p className="font-mono text-xs tabular-nums text-[#9A7B36]">
+                        {formatVes(inv.total_usd, inv.bcv_rate)} (BCV)
+                      </p>
+                    </div>
+
+                    <select
+                      aria-label={`Estado factura ${inv.invoice_number}`}
+                      value={inv.status}
+                      onChange={(e) =>
+                        updateInvoiceStatus(inv.id, e.target.value as InvoiceStatus)
+                      }
+                      className="px-3 py-1.5 rounded-md border border-[#18181B]/20 bg-[#FAF7F2] text-xs font-semibold"
+                    >
+                      {INVOICE_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedInvoice(inv)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[#C9A962]" />
+                      Ver / PDF
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1340,6 +1650,192 @@ export const AdminPage: React.FC = () => {
                   className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Fiscal Venezuela (SENIAT) + Exchange Rates BCV & Binance */}
+          <div className="pt-5 border-t border-[#18181B]/10 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-[#9A7B36]" />
+                <h3 className="font-serif text-lg font-semibold">
+                  Facturación SENIAT (Venezuela) & Tasas BCV / Binance
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={ratesLoading}
+                onClick={async () => {
+                  const snap = await refreshExchangeRates(true);
+                  setCfgForm((prev) => ({
+                    ...prev,
+                    bcv_rate: snap.bcv_rate,
+                    binance_usdt_rate: snap.binance_usdt_rate,
+                    rates_updated_at: snap.bcv_updated_at,
+                  }));
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#C9A962] text-xs font-medium text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${ratesLoading ? 'animate-spin' : ''}`} />
+                Sincronizar BCV & Binance Ahora
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  Razón Social Emisor (SENIAT)
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.fiscal_razon_social}
+                  onChange={(e) =>
+                    setCfgForm({ ...cfgForm, fiscal_razon_social: e.target.value })
+                  }
+                  className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  RIF Fiscal
+                </label>
+                <input
+                  type="text"
+                  value={cfgForm.fiscal_rif}
+                  onChange={(e) => setCfgForm({ ...cfgForm, fiscal_rif: e.target.value })}
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  Alícuota IVA (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={cfgForm.iva_percent}
+                  onChange={(e) =>
+                    setCfgForm({ ...cfgForm, iva_percent: Number(e.target.value) })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  IGTF Divisas (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={cfgForm.igtf_percent}
+                  onChange={(e) =>
+                    setCfgForm({ ...cfgForm, igtf_percent: Number(e.target.value) })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  Tasa Oficial BCV (Bs. / USD)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={cfgForm.bcv_rate}
+                  onChange={(e) => setCfgForm({ ...cfgForm, bcv_rate: Number(e.target.value) })}
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  Cotización Binance USDT (Bs. / USDT)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={cfgForm.binance_usdt_rate}
+                  onChange={(e) =>
+                    setCfgForm({ ...cfgForm, binance_usdt_rate: Number(e.target.value) })
+                  }
+                  className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-6 text-xs pt-1">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cfgForm.auto_update_rates}
+                  onChange={(e) =>
+                    setCfgForm({ ...cfgForm, auto_update_rates: e.target.checked })
+                  }
+                />
+                Actualizar automáticamente a diario BCV Oficial y Binance P2P USDT
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={cfgForm.enable_igtf}
+                  onChange={(e) => setCfgForm({ ...cfgForm, enable_igtf: e.target.checked })}
+                />
+                Aplicar IGTF ({cfgForm.igtf_percent}%) en pagos en divisas (Zelle / Efectivo USD)
+              </label>
+            </div>
+          </div>
+
+          {/* Diverse Payment Methods Configurator */}
+          <div className="pt-5 border-t border-[#18181B]/10 space-y-3">
+            <h3 className="font-serif text-lg font-semibold">
+              Métodos de Pago Aceptados en Checkout
+            </h3>
+            <div className="space-y-3">
+              {cfgForm.payment_methods.map((pm, idx) => (
+                <div
+                  key={pm.id}
+                  className="p-3.5 rounded-lg border border-[#18181B]/15 bg-[#FAF7F2] space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex items-center gap-2 text-xs font-semibold text-[#18181B] cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={pm.active}
+                        onChange={(e) => {
+                          const next = [...cfgForm.payment_methods];
+                          next[idx] = { ...pm, active: e.target.checked };
+                          setCfgForm({ ...cfgForm, payment_methods: next });
+                        }}
+                      />
+                      <span>{pm.name}</span>
+                    </label>
+
+                    <label className="flex items-center gap-1.5 text-[11px] text-[#18181B]/70 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={pm.apply_igtf}
+                        onChange={(e) => {
+                          const next = [...cfgForm.payment_methods];
+                          next[idx] = { ...pm, apply_igtf: e.target.checked };
+                          setCfgForm({ ...cfgForm, payment_methods: next });
+                        }}
+                      />
+                      Aplica IGTF
+                    </label>
+                  </div>
+
+                  <input
+                    type="text"
+                    value={pm.details}
+                    onChange={(e) => {
+                      const next = [...cfgForm.payment_methods];
+                      next[idx] = { ...pm, details: e.target.value };
+                      setCfgForm({ ...cfgForm, payment_methods: next });
+                    }}
+                    placeholder="Datos bancarios, correo Zelle, Pay ID Binance o instrucciones..."
+                    className="w-full px-3 py-1.5 text-xs bg-white border border-[#18181B]/15 rounded"
+                  />
+                </div>
+              ))}
             </div>
           </div>
 

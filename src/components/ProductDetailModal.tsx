@@ -1,10 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Minus, Plus, ShoppingBag, X, ZoomIn } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { formatMoney, getDiscountPercent, sanitizeUrl } from '../utils/formatters';
+import {
+  formatMoney,
+  formatUsdt,
+  formatVes,
+  getDiscountPercent,
+  sanitizeUrl,
+} from '../utils/formatters';
 
 export const ProductDetailModal: React.FC = () => {
-  const { selectedProduct, setSelectedProduct, products, addToCart, settings } = useStore();
+  const { selectedProduct, setSelectedProduct, products, addToCart, settings, rates } = useStore();
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [selectedColor, setSelectedColor] = useState('');
   const [selectedSize, setSelectedSize] = useState('');
@@ -158,6 +164,16 @@ export const ProductDetailModal: React.FC = () => {
                     <span className="text-xs font-semibold text-[#B91C1C]">-{discount}%</span>
                   </>
                 )}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-mono tabular-nums text-[#18181B]/65">
+                <span>
+                  BCV: <strong>{formatVes(activePrice, rates.bcv_rate || settings.bcv_rate)}</strong>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#9A7B36]">
+                  Binance: {formatUsdt(activePrice)} (
+                  {formatVes(activePrice, rates.binance_usdt_rate || settings.binance_usdt_rate)})
+                </span>
               </div>
 
               <p className="mt-4 text-sm text-[#18181B]/75 leading-relaxed">

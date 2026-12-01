@@ -2,14 +2,14 @@ import React, { useState } from 'react';
 import { Eye, Plus, Sparkles } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { Product } from '../types';
-import { formatMoney, getDiscountPercent, sanitizeUrl } from '../utils/formatters';
+import { formatMoney, formatVes, getDiscountPercent, sanitizeUrl } from '../utils/formatters';
 
 interface ProductCardProps {
   product: Product;
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
-  const { addToCart, setSelectedProduct, settings, categories } = useStore();
+  const { addToCart, setSelectedProduct, settings, rates, categories } = useStore();
   const [imgError, setImgError] = useState(false);
 
   const discount = getDiscountPercent(product.price, product.sale_price);
@@ -88,15 +88,20 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
         </div>
 
         <div className="pt-2 border-t border-[#18181B]/8 flex items-center justify-between gap-3">
-          <div className="flex items-baseline gap-2">
-            <span className="text-base font-semibold text-[#18181B] tabular-nums">
-              {formatMoney(activePrice, settings.currency_symbol)}
-            </span>
-            {discount > 0 && (
-              <span className="text-xs text-[#18181B]/45 line-through tabular-nums">
-                {formatMoney(product.price, settings.currency_symbol)}
+          <div>
+            <div className="flex items-baseline gap-2">
+              <span className="text-base font-semibold text-[#18181B] tabular-nums">
+                {formatMoney(activePrice, settings.currency_symbol)}
               </span>
-            )}
+              {discount > 0 && (
+                <span className="text-xs text-[#18181B]/45 line-through tabular-nums">
+                  {formatMoney(product.price, settings.currency_symbol)}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] font-mono tabular-nums text-[#18181B]/55">
+              {formatVes(activePrice, rates.bcv_rate || settings.bcv_rate)} BCV
+            </p>
           </div>
 
           <button

@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  DEFAULT_PAYMENT_METHODS,
   DEFAULT_SETTINGS,
   SEED_BANNERS,
   SEED_CATEGORIES,
   SEED_CRM_CUSTOMERS,
+  SEED_INVOICES,
   SEED_ORDERS,
   SEED_PRODUCTS,
   SEED_REVIEWS,
@@ -17,13 +19,22 @@ import {
   CartItem,
   Category,
   CompletedTransaction,
+  ExchangeRatesSnapshot,
+  Invoice,
+  InvoiceStatus,
   Order,
   OrderStatus,
+  PaymentMethodId,
   Product,
   Review,
   StoreSettings,
 } from '../types';
-import { buildOrderWhatsAppUrl } from '../utils/formatters';
+import { buildOrderWhatsAppUrl, computeFiscalBreakdown } from '../utils/formatters';
+import {
+  fetchLiveVenezuelaRates,
+  readCachedExchangeRates,
+  shouldAutoRefreshRates,
+} from '../utils/exchangeRates';
 
 const STORAGE_KEYS = {
   CART: 'yunzan_cart_v1',
@@ -31,9 +42,10 @@ const STORAGE_KEYS = {
   CATEGORIES: 'yunzan_categories_v2',
   BANNERS: 'yunzan_banners_v2',
   ORDERS: 'yunzan_orders_v2',
+  INVOICES: 'yunzan_invoices_v1',
   TRANSACTIONS: 'yunzan_transactions_v2',
   CRM: 'yunzan_crm_v2',
-  SETTINGS: 'yunzan_settings_v2',
+  SETTINGS: 'yunzan_settings_v3',
   DEMO_AUTH: 'yunzan_demo_auth_v1',
   LOCAL_ADMIN: 'yunzan_local_admin_cred_v1',
 };
@@ -81,9 +93,12 @@ function writeStorage<T>(key: string, value: T): void {
 
 interface CheckoutInput {
   customerName: string;
+  customerDocument: string;
   customerPhone: string;
   customerAddress: string;
   customerNotes: string;
+  paymentMethod: PaymentMethodId;
+  paymentReference: string;
 }
 
 interface StoreContextValue {
@@ -93,21 +108,27 @@ interface StoreContextValue {
   categories: Category[];
   banners: Banner[];
   orders: Order[];
+  invoices: Invoice[];
   transactions: CompletedTransaction[];
   crmCustomers: CRMCustomer[];
   reviews: Review[];
   settings: StoreSettings;
+  rates: ExchangeRatesSnapshot;
+  ratesLoading: boolean;
+  refreshExchangeRates: (force?: boolean) => Promise<ExchangeRatesSnapshot>;
   cart: CartItem[];
   cartOpen: boolean;
   setCartOpen: (open: boolean) => void;
   selectedProduct: Product | null;
   setSelectedProduct: (product: Product | null) => void;
+  selectedInvoice: Invoice | null;
+  setSelectedInvoice: (invoice: Invoice | null) => void;
   authSession: AuthSession | null;
   addToCart: (product: Product, quantity?: number, color?: string, size?: string) => void;
   updateCartQty: (productId: string, color: string | undefined, size: string | undefined, delta: number) => void;
   removeFromCart: (productId: string, color?: string, size?: string) => void;
   clearCart: () => void;
-  placeOrder: (input: CheckoutInput) => Promise<{ order: Order; whatsappUrl: string }>;
+  placeOrder: (input: CheckoutInput) => Promise<{ order: Order; invoice: Invoice; whatsappUrl: string }>;
   trackOrder: (orderCode: string) => Promise<Order | null>;
   // Auth
   hasLocalAdminClaimed: boolean;
@@ -124,6 +145,7 @@ interface StoreContextValue {
   saveBanner: (banner: Omit<Banner, 'id'> & { id?: string }) => Promise<void>;
   deleteBanner: (id: string) => Promise<void>;
   updateOrderStatus: (orderId: string, status: OrderStatus, internalNotes?: string) => Promise<void>;
+  updateInvoiceStatus: (invoiceId: string, status: InvoiceStatus) => Promise<void>;
   saveSettings: (next: StoreSettings) => Promise<void>;
   upsertMyCRMProfile: (profile: Partial<CRMCustomer> & { full_name: string }) => Promise<CRMCustomer>;
   adminUpdateCRMCustomer: (id: string, patch: Partial<CRMCustomer>) => Promise<void>;
@@ -141,6 +163,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [orders, setOrders] = useState<Order[]>(() =>
     isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.ORDERS, SEED_ORDERS)
   );
+  const [invoices, setInvoices] = useState<Invoice[]>(() =>
+    isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.INVOICES, SEED_INVOICES)
+  );
   const [transactions, setTransactions] = useState<CompletedTransaction[]>(() =>
     isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.TRANSACTIONS, SEED_TRANSACTIONS)
   );
@@ -148,10 +173,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.CRM, SEED_CRM_CUSTOMERS)
   );
   const [reviews, setReviews] = useState<Review[]>(SEED_REVIEWS);
-  const [settings, setSettings] = useState<StoreSettings>(() => readStorage(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS));
+  const [settings, setSettings] = useState<StoreSettings>(() => {
+    const stored = readStorage<StoreSettings>(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS);
+    return {
+      ...DEFAULT_SETTINGS,
+      ...stored,
+      payment_methods:
+        stored.payment_methods && stored.payment_methods.length > 0
+          ? stored.payment_methods
+          : DEFAULT_PAYMENT_METHODS,
+    };
+  });
+  const [rates, setRates] = useState<ExchangeRatesSnapshot>(() =>
+    readCachedExchangeRates(DEFAULT_SETTINGS.bcv_rate, DEFAULT_SETTINGS.binance_usdt_rate)
+  );
+  const [ratesLoading, setRatesLoading] = useState(false);
   const [cart, setCart] = useState<CartItem[]>(() => readStorage(STORAGE_KEYS.CART, []));
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
     isSupabaseConfigured ? null : readStorage<AuthSession | null>(STORAGE_KEYS.DEMO_AUTH, null)
   );
@@ -169,11 +209,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       writeStorage(STORAGE_KEYS.CATEGORIES, categories);
       writeStorage(STORAGE_KEYS.BANNERS, banners);
       writeStorage(STORAGE_KEYS.ORDERS, orders);
+      writeStorage(STORAGE_KEYS.INVOICES, invoices);
       writeStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
       writeStorage(STORAGE_KEYS.CRM, crmCustomers);
       writeStorage(STORAGE_KEYS.SETTINGS, settings);
     }
-  }, [products, categories, banners, orders, transactions, crmCustomers, settings]);
+  }, [products, categories, banners, orders, invoices, transactions, crmCustomers, settings]);
 
   const loadSupabaseProfile = useCallback(async (userId: string, email: string): Promise<AuthSession> => {
     if (!supabase) {
@@ -212,7 +253,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (prodRes.data && prodRes.data.length > 0) setProducts(prodRes.data as Product[]);
       if (catRes.data && catRes.data.length > 0) setCategories(catRes.data as Category[]);
       if (banRes.data && banRes.data.length > 0) setBanners(banRes.data as Banner[]);
-      if (setRes.data) setSettings({ ...DEFAULT_SETTINGS, ...(setRes.data as Partial<StoreSettings>) });
+      if (setRes.data) {
+        const remote = setRes.data as Partial<StoreSettings>;
+        setSettings({
+          ...DEFAULT_SETTINGS,
+          ...remote,
+          payment_methods:
+            remote.payment_methods && remote.payment_methods.length > 0
+              ? remote.payment_methods
+              : DEFAULT_PAYMENT_METHODS,
+        });
+      }
       if (revRes.data && revRes.data.length > 0) setReviews(revRes.data as Review[]);
 
       const { data: sessionData } = await supabase.auth.getSession();
@@ -221,13 +272,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const profile = await loadSupabaseProfile(user.id, user.email || '');
         setAuthSession(profile);
 
-        const [ordersRes, crmRes, txnRes] = await Promise.all([
+        const [ordersRes, invoicesRes, crmRes, txnRes] = await Promise.all([
           supabase.from('orders').select('*').order('created_at', { ascending: false }),
+          supabase.from('invoices').select('*').order('issued_at', { ascending: false }),
           supabase.from('crm_customers').select('*').order('created_at', { ascending: false }),
           supabase.from('completed_transactions').select('*').order('completed_at', { ascending: false }),
         ]);
 
         if (ordersRes.data) setOrders(ordersRes.data as Order[]);
+        if (invoicesRes.data) setInvoices(invoicesRes.data as Invoice[]);
         if (crmRes.data) setCrmCustomers(crmRes.data as CRMCustomer[]);
         if (txnRes.data) setTransactions(txnRes.data as CompletedTransaction[]);
       }
@@ -237,6 +290,55 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setIsLoading(false);
     }
   }, [loadSupabaseProfile]);
+
+  const refreshExchangeRates = useCallback(
+    async (force = false): Promise<ExchangeRatesSnapshot> => {
+      if (!force && !shouldAutoRefreshRates(rates) && rates.bcv_rate > 0) {
+        return rates;
+      }
+      setRatesLoading(true);
+      try {
+        const snapshot = await fetchLiveVenezuelaRates(
+          settings.bcv_rate,
+          settings.binance_usdt_rate
+        );
+        setRates(snapshot);
+        setSettings((prev) => ({
+          ...prev,
+          bcv_rate: snapshot.bcv_rate,
+          binance_usdt_rate: snapshot.binance_usdt_rate,
+          rates_updated_at: snapshot.bcv_updated_at,
+        }));
+        return snapshot;
+      } finally {
+        setRatesLoading(false);
+      }
+    },
+    [rates, settings.bcv_rate, settings.binance_usdt_rate]
+  );
+
+  // Actualización diaria automática de tasa oficial BCV y cotización Binance USDT
+  useEffect(() => {
+    if (settings.auto_update_rates === false) return;
+    if (shouldAutoRefreshRates(rates)) {
+      refreshExchangeRates(true).catch(() => {});
+    }
+    const intervalId = window.setInterval(() => {
+      if (shouldAutoRefreshRates(rates)) {
+        refreshExchangeRates(true).catch(() => {});
+      }
+    }, 30 * 60 * 1000);
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible' && shouldAutoRefreshRates(rates)) {
+        refreshExchangeRates(true).catch(() => {});
+      }
+    };
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+  }, [settings.auto_update_rates, rates, refreshExchangeRates]);
 
   useEffect(() => {
     refreshData();
@@ -250,6 +352,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } else {
         setAuthSession(null);
         setOrders([]);
+        setInvoices([]);
         setTransactions([]);
         setCrmCustomers([]);
       }
@@ -326,7 +429,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const clearCart = useCallback(() => setCart([]), []);
 
   const placeOrder = useCallback(
-    async (input: CheckoutInput): Promise<{ order: Order; whatsappUrl: string }> => {
+    async (input: CheckoutInput): Promise<{ order: Order; invoice: Invoice; whatsappUrl: string }> => {
       if (cart.length === 0) {
         throw new Error('Tu carrito está vacío.');
       }
@@ -343,16 +446,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       const subtotal = orderItems.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
       const shippingCost = subtotal >= settings.free_shipping_threshold ? 0 : settings.shipping_cost;
-      const total = subtotal + shippingCost;
+      const paymentConfig =
+        settings.payment_methods.find((m) => m.id === input.paymentMethod && m.active) ||
+        settings.payment_methods[0] ||
+        DEFAULT_PAYMENT_METHODS[0];
+      const activeBcvRate = rates.bcv_rate || settings.bcv_rate;
+      const activeBinanceRate = rates.binance_usdt_rate || settings.binance_usdt_rate;
+      const applyIgtf = Boolean(settings.enable_igtf && paymentConfig.apply_igtf);
+      const fiscal = computeFiscalBreakdown({
+        subtotalPlusShippingUsd: subtotal + shippingCost,
+        ivaPercent: settings.iva_percent || 16,
+        applyIgtf,
+        igtfPercent: settings.igtf_percent || 3,
+        bcvRate: activeBcvRate,
+        binanceRate: activeBinanceRate,
+      });
+
       const partnerCode = settings.partner_code || 'smith solutions';
       const orderSource = 'Web Oficial';
+      const now = new Date().toISOString();
 
       if (supabase) {
         const { data, error } = await supabase.rpc('place_store_order', {
           p_customer_name: input.customerName,
+          p_customer_document: input.customerDocument,
           p_customer_phone: input.customerPhone,
           p_customer_address: input.customerAddress,
           p_customer_notes: input.customerNotes,
+          p_payment_method: paymentConfig.id,
+          p_payment_reference: input.paymentReference,
+          p_bcv_rate: activeBcvRate,
+          p_binance_rate: activeBinanceRate,
           p_items: orderItems.map((i) => ({
             product_id: i.product_id,
             quantity: i.quantity,
@@ -366,37 +490,91 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
 
         const newOrder: Order = {
-          id: crypto.randomUUID(),
+          id: data.order_id || crypto.randomUUID(),
           order_code: data.order_code,
           partner_code: data.partner_code || partnerCode,
           order_source: data.order_source || orderSource,
           customer_user_id: authSession?.userId || null,
           customer_name: input.customerName,
+          customer_document: input.customerDocument,
           customer_phone: input.customerPhone,
           customer_address: input.customerAddress,
           customer_notes: input.customerNotes,
           internal_notes: '',
+          payment_method: paymentConfig.id,
+          payment_method_label: data.payment_method_label || paymentConfig.name,
+          payment_reference: input.paymentReference,
+          bcv_rate: Number(data.bcv_rate || activeBcvRate),
+          binance_rate: Number(data.binance_rate || activeBinanceRate),
+          igtf_amount: Number(data.igtf_amount_usd ?? fiscal.igtfAmountUsd),
+          total_ves: Number(data.total_ves_bcv ?? fiscal.totalVesBcv),
           items: orderItems,
           subtotal: Number(data.subtotal),
           shipping_cost: Number(data.shipping_cost),
           total: Number(data.total),
           status: 'Recibido',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
+          created_at: now,
+          updated_at: now,
+        };
+
+        const newInvoice: Invoice = {
+          id: data.invoice_id || crypto.randomUUID(),
+          invoice_number: data.invoice_number || '00000124',
+          control_number: data.control_number || '00-00000124',
+          order_id: newOrder.id,
+          order_code: newOrder.order_code,
+          partner_code: newOrder.partner_code,
+          order_source: newOrder.order_source,
+          issuer_razon_social: settings.fiscal_razon_social,
+          issuer_rif: settings.fiscal_rif,
+          issuer_address: settings.store_address,
+          issuer_phone: settings.whatsapp_number,
+          customer_user_id: authSession?.userId || null,
+          customer_name: input.customerName,
+          customer_document: input.customerDocument,
+          customer_phone: input.customerPhone,
+          customer_address: input.customerAddress,
+          items: orderItems,
+          taxable_base_usd: Number(data.taxable_base_usd ?? fiscal.taxableBaseUsd),
+          iva_percent: Number(data.iva_percent ?? settings.iva_percent),
+          iva_amount_usd: Number(data.iva_amount_usd ?? fiscal.ivaAmountUsd),
+          exempt_amount_usd: 0,
+          shipping_cost_usd: Number(data.shipping_cost),
+          igtf_percent: applyIgtf ? settings.igtf_percent || 3 : 0,
+          igtf_amount_usd: Number(data.igtf_amount_usd ?? fiscal.igtfAmountUsd),
+          total_usd: Number(data.total),
+          bcv_rate: Number(data.bcv_rate || activeBcvRate),
+          binance_rate: Number(data.binance_rate || activeBinanceRate),
+          iva_amount_ves: Number(data.iva_amount_ves ?? fiscal.ivaAmountVes),
+          total_ves_bcv: Number(data.total_ves_bcv ?? fiscal.totalVesBcv),
+          total_ves_binance: Number(data.total_ves_binance ?? fiscal.totalVesBinance),
+          payment_method: paymentConfig.id,
+          payment_method_label: paymentConfig.name,
+          payment_reference: input.paymentReference,
+          status: 'Emitida',
+          issued_at: now,
         };
 
         setOrders((prev) => [newOrder, ...prev]);
+        setInvoices((prev) => [newInvoice, ...prev]);
         clearCart();
 
         const whatsappUrl = buildOrderWhatsAppUrl({
           storePhone: settings.whatsapp_number,
           storeName: settings.store_name,
           orderCode: newOrder.order_code,
+          invoiceNumber: newInvoice.invoice_number,
           partnerCode: newOrder.partner_code,
           customerName: input.customerName,
+          customerDocument: input.customerDocument,
           customerPhone: input.customerPhone,
           customerAddress: input.customerAddress,
           customerNotes: input.customerNotes,
+          paymentMethodLabel: paymentConfig.name,
+          paymentReference: input.paymentReference,
+          bcvRate: newInvoice.bcv_rate,
+          binanceRate: newInvoice.binance_rate,
+          igtfAmount: newInvoice.igtf_amount_usd,
           items: orderItems,
           subtotal: newOrder.subtotal,
           shippingCost: newOrder.shipping_cost,
@@ -404,13 +582,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           currency: settings.currency_symbol,
         });
 
-        return { order: newOrder, whatsappUrl };
+        return { order: newOrder, invoice: newInvoice, whatsappUrl };
       }
 
       // Modo vista previa local
-      const nextNumber = 124 + orders.length;
-      const orderCode = `YZ-${String(nextNumber).padStart(5, '0')}`;
-      const now = new Date().toISOString();
+      const nextOrderNum = 124 + orders.length;
+      const orderCode = `YZ-${String(nextOrderNum).padStart(5, '0')}`;
+      const nextInvNum = String(124 + invoices.length).padStart(8, '0');
+      const controlNumber = `00-${nextInvNum}`;
 
       const newOrder: Order = {
         id: `ord-${Date.now()}`,
@@ -419,20 +598,67 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         order_source: orderSource,
         customer_user_id: authSession?.userId || null,
         customer_name: input.customerName,
+        customer_document: input.customerDocument,
         customer_phone: input.customerPhone,
         customer_address: input.customerAddress,
         customer_notes: input.customerNotes,
         internal_notes: '',
+        payment_method: paymentConfig.id,
+        payment_method_label: paymentConfig.name,
+        payment_reference: input.paymentReference,
+        bcv_rate: activeBcvRate,
+        binance_rate: activeBinanceRate,
+        igtf_amount: fiscal.igtfAmountUsd,
+        total_ves: fiscal.totalVesBcv,
         items: orderItems,
         subtotal,
         shipping_cost: shippingCost,
-        total,
+        total: fiscal.totalUsd,
         status: 'Recibido',
         created_at: now,
         updated_at: now,
       };
 
+      const newInvoice: Invoice = {
+        id: `inv-${Date.now()}`,
+        invoice_number: nextInvNum,
+        control_number: controlNumber,
+        order_id: newOrder.id,
+        order_code: orderCode,
+        partner_code: partnerCode,
+        order_source: orderSource,
+        issuer_razon_social: settings.fiscal_razon_social,
+        issuer_rif: settings.fiscal_rif,
+        issuer_address: settings.store_address,
+        issuer_phone: settings.whatsapp_number,
+        customer_user_id: authSession?.userId || null,
+        customer_name: input.customerName,
+        customer_document: input.customerDocument,
+        customer_phone: input.customerPhone,
+        customer_address: input.customerAddress,
+        items: orderItems,
+        taxable_base_usd: fiscal.taxableBaseUsd,
+        iva_percent: settings.iva_percent || 16,
+        iva_amount_usd: fiscal.ivaAmountUsd,
+        exempt_amount_usd: 0,
+        shipping_cost_usd: shippingCost,
+        igtf_percent: applyIgtf ? settings.igtf_percent || 3 : 0,
+        igtf_amount_usd: fiscal.igtfAmountUsd,
+        total_usd: fiscal.totalUsd,
+        bcv_rate: activeBcvRate,
+        binance_rate: activeBinanceRate,
+        iva_amount_ves: fiscal.ivaAmountVes,
+        total_ves_bcv: fiscal.totalVesBcv,
+        total_ves_binance: fiscal.totalVesBinance,
+        payment_method: paymentConfig.id,
+        payment_method_label: paymentConfig.name,
+        payment_reference: input.paymentReference,
+        status: 'Emitida',
+        issued_at: now,
+      };
+
       setOrders((prev) => [newOrder, ...prev]);
+      setInvoices((prev) => [newInvoice, ...prev]);
       setProducts((prev) =>
         prev.map((prod) => {
           const ordered = orderItems.find((i) => i.product_id === prod.id);
@@ -450,21 +676,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         storePhone: settings.whatsapp_number,
         storeName: settings.store_name,
         orderCode,
+        invoiceNumber: nextInvNum,
         partnerCode,
         customerName: input.customerName,
+        customerDocument: input.customerDocument,
         customerPhone: input.customerPhone,
         customerAddress: input.customerAddress,
         customerNotes: input.customerNotes,
+        paymentMethodLabel: paymentConfig.name,
+        paymentReference: input.paymentReference,
+        bcvRate: activeBcvRate,
+        binanceRate: activeBinanceRate,
+        igtfAmount: fiscal.igtfAmountUsd,
         items: orderItems,
         subtotal,
         shippingCost,
-        total,
+        total: fiscal.totalUsd,
         currency: settings.currency_symbol,
       });
 
-      return { order: newOrder, whatsappUrl };
+      return { order: newOrder, invoice: newInvoice, whatsappUrl };
     },
-    [authSession, cart, clearCart, orders.length, settings]
+    [authSession, cart, clearCart, invoices.length, orders.length, rates, settings]
   );
 
   const trackOrder = useCallback(
@@ -622,28 +855,46 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const saveProduct = useCallback(
     async (product: Omit<Product, 'id' | 'sales_count'> & { id?: string }) => {
+      const normalizedSalePrice =
+        product.sale_price !== null &&
+        product.sale_price !== undefined &&
+        Number.isFinite(Number(product.sale_price)) &&
+        Number(product.sale_price) > 0
+          ? Number(product.sale_price)
+          : null;
+
+      const { id, ...productFields } = product;
+      const sanitizedFields = {
+        ...productFields,
+        price: Number.isFinite(Number(product.price)) ? Number(product.price) : 0,
+        sale_price: normalizedSalePrice,
+        stock: Math.max(0, Math.floor(Number(product.stock) || 0)),
+      };
+
       if (supabase) {
-        if (product.id) {
+        if (id) {
           const { error } = await supabase
             .from('products')
-            .update({ ...product, updated_at: new Date().toISOString() })
-            .eq('id', product.id);
+            .update({ ...sanitizedFields, updated_at: new Date().toISOString() })
+            .eq('id', id);
           if (error) throw new Error(error.message);
         } else {
-          const { error } = await supabase.from('products').insert([{ ...product, sales_count: 0 }]);
+          const { error } = await supabase
+            .from('products')
+            .insert([{ ...sanitizedFields, sales_count: 0 }]);
           if (error) throw new Error(error.message);
         }
         await refreshData();
         return;
       }
 
-      if (product.id) {
+      if (id) {
         setProducts((prev) =>
-          prev.map((p) => (p.id === product.id ? { ...p, ...product } : p))
+          prev.map((p) => (p.id === id ? { ...p, ...sanitizedFields } : p))
         );
       } else {
         const created: Product = {
-          ...product,
+          ...sanitizedFields,
           id: `prod-${Date.now()}`,
           sales_count: 0,
         };
@@ -782,9 +1033,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           };
           return [nextTxn, ...prev];
         });
+        setInvoices((prev) =>
+          prev.map((inv) =>
+            inv.order_code === targetOrder.order_code && inv.status === 'Emitida'
+              ? { ...inv, status: 'Pagada' }
+              : inv
+          )
+        );
       }
     },
     [orders, refreshData, settings.partner_code]
+  );
+
+  const updateInvoiceStatus = useCallback(
+    async (invoiceId: string, status: InvoiceStatus) => {
+      if (supabase) {
+        const { error } = await supabase.from('invoices').update({ status }).eq('id', invoiceId);
+        if (error) throw new Error(error.message);
+        await refreshData();
+        return;
+      }
+      setInvoices((prev) => prev.map((inv) => (inv.id === invoiceId ? { ...inv, status } : inv)));
+    },
+    [refreshData]
   );
 
   const saveSettings = useCallback(
@@ -946,15 +1217,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         categories,
         banners,
         orders,
+        invoices,
         transactions,
         crmCustomers,
         reviews,
         settings,
+        rates,
+        ratesLoading,
+        refreshExchangeRates,
         cart,
         cartOpen,
         setCartOpen,
         selectedProduct,
         setSelectedProduct,
+        selectedInvoice,
+        setSelectedInvoice,
         authSession,
         hasLocalAdminClaimed: Boolean(localAdminCred),
         claimLocalAdmin,
@@ -975,6 +1252,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         saveBanner,
         deleteBanner,
         updateOrderStatus,
+        updateInvoiceStatus,
         saveSettings,
         upsertMyCRMProfile,
         adminUpdateCRMCustomer,

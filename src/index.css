@@ -39,3 +39,29 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #yunzan-printable-invoice,
+  #yunzan-printable-invoice * {
+    visibility: visible !important;
+  }
+  #yunzan-printable-invoice {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    padding: 16px !important;
+    margin: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

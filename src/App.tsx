@@ -2,15 +2,29 @@ import { useEffect, useState } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
+import { InvoiceModal } from './components/InvoiceModal';
 import { Navbar } from './components/Navbar';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ProductDetailModal } from './components/ProductDetailModal';
+import { RatesBar } from './components/RatesBar';
 import { WhatsAppFab } from './components/WhatsAppFab';
-import { StoreProvider } from './context/StoreContext';
+import { StoreProvider, useStore } from './context/StoreContext';
 import { AdminPage } from './pages/AdminPage';
 import { ClientPortalPage } from './pages/ClientPortalPage';
 import { HomePage } from './pages/HomePage';
 import { TrackOrderPage } from './pages/TrackOrderPage';
+
+function GlobalInvoiceOverlay() {
+  const { selectedInvoice, setSelectedInvoice, settings } = useStore();
+  return (
+    <InvoiceModal
+      invoice={selectedInvoice}
+      logoUrl={settings.logo_url}
+      currencySymbol={settings.currency_symbol}
+      onClose={() => setSelectedInvoice(null)}
+    />
+  );
+}
 
 export default function App() {
   const [mapsQuotaExceeded, setMapsQuotaExceeded] = useState(false);
@@ -43,6 +57,7 @@ export default function App() {
           )}
 
           <Navbar />
+          <RatesBar />
 
           <main className="flex-1">
             <Routes>
@@ -57,6 +72,7 @@ export default function App() {
           <Footer />
           <CartDrawer />
           <ProductDetailModal />
+          <GlobalInvoiceOverlay />
           <WhatsAppFab />
           <OfflineIndicator />
         </div>

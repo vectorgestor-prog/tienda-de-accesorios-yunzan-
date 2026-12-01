@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
+  CreditCard,
   ExternalLink,
+  FileText,
   Minus,
   Plus,
   ShoppingBag,
@@ -11,8 +13,14 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { Order } from '../types';
-import { formatMoney, sanitizeUrl } from '../utils/formatters';
+import { Invoice, Order, PaymentMethodId } from '../types';
+import {
+  computeFiscalBreakdown,
+  formatMoney,
+  formatUsdt,
+  formatVes,
+  sanitizeUrl,
+} from '../utils/formatters';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -22,30 +30,54 @@ export const CartDrawer: React.FC = () => {
     updateCartQty,
     removeFromCart,
     settings,
+    rates,
     placeOrder,
+    setSelectedInvoice,
     authSession,
     crmCustomers,
   } = useStore();
 
+  const activePaymentMethods = settings.payment_methods.filter((m) => m.active);
   const [customerName, setCustomerName] = useState('');
+  const [customerDocument, setCustomerDocument] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [customerAddress, setCustomerAddress] = useState('');
   const [customerNotes, setCustomerNotes] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>(
+    activePaymentMethods[0]?.id || 'pago_movil'
+  );
+  const [paymentReference, setPaymentReference] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [confirmed, setConfirmed] = useState<{ order: Order; whatsappUrl: string } | null>(null);
+  const [confirmed, setConfirmed] = useState<{
+    order: Order;
+    invoice: Invoice;
+    whatsappUrl: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (
+      activePaymentMethods.length > 0 &&
+      !activePaymentMethods.some((m) => m.id === paymentMethod)
+    ) {
+      setPaymentMethod(activePaymentMethods[0].id);
+    }
+  }, [activePaymentMethods, paymentMethod]);
 
   useEffect(() => {
     if (!authSession) return;
     const crm = crmCustomers.find((c) => c.user_id === authSession.userId);
     if (crm) {
       if (!customerName) setCustomerName(crm.full_name);
+      if (!customerDocument && crm.document_number) {
+        setCustomerDocument(`${crm.document_type}-${crm.document_number}`);
+      }
       if (!customerPhone) setCustomerPhone(crm.phone);
       if (!customerAddress) {
         setCustomerAddress([crm.address, crm.city].filter(Boolean).join(', '));
       }
     }
-  }, [authSession, crmCustomers, customerName, customerPhone, customerAddress]);
+  }, [authSession, crmCustomers, customerName, customerDocument, customerPhone, customerAddress]);
 
   if (!cartOpen) return null;
 
@@ -57,13 +89,32 @@ export const CartDrawer: React.FC = () => {
   const remainingForFree = Math.max(0, threshold - subtotal);
   const progressPct = Math.min(100, Math.round((subtotal / threshold) * 100));
   const shippingCost = cart.length === 0 ? 0 : subtotal >= threshold ? 0 : settings.shipping_cost;
-  const total = subtotal + shippingCost;
+
+  const selectedMethod =
+    activePaymentMethods.find((m) => m.id === paymentMethod) || activePaymentMethods[0];
+  const applyIgtf = Boolean(settings.enable_igtf && selectedMethod?.apply_igtf);
+  const activeBcvRate = rates.bcv_rate || settings.bcv_rate;
+  const activeBinanceRate = rates.binance_usdt_rate || settings.binance_usdt_rate;
+
+  const fiscal = computeFiscalBreakdown({
+    subtotalPlusShippingUsd: subtotal + shippingCost,
+    ivaPercent: settings.iva_percent || 16,
+    applyIgtf,
+    igtfPercent: settings.igtf_percent || 3,
+    bcvRate: activeBcvRate,
+    binanceRate: activeBinanceRate,
+  });
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
-    if (!customerName.trim() || !customerPhone.trim() || !customerAddress.trim()) {
-      setErrorMsg('Completa tu nombre, teléfono y dirección de entrega.');
+    if (
+      !customerName.trim() ||
+      !customerDocument.trim() ||
+      !customerPhone.trim() ||
+      !customerAddress.trim()
+    ) {
+      setErrorMsg('Completa tu nombre, Cédula/RIF, teléfono y dirección de entrega.');
       return;
     }
 
@@ -71,11 +122,15 @@ export const CartDrawer: React.FC = () => {
     try {
       const result = await placeOrder({
         customerName: customerName.trim(),
+        customerDocument: customerDocument.trim().toUpperCase(),
         customerPhone: customerPhone.trim(),
         customerAddress: customerAddress.trim(),
         customerNotes: customerNotes.trim(),
+        paymentMethod: selectedMethod?.id || 'pago_movil',
+        paymentReference: paymentReference.trim(),
       });
       setConfirmed(result);
+      setPaymentReference('');
       // Abrir WhatsApp mediante enlace seguro sin window.open
       const anchor = document.createElement('a');
       anchor.href = result.whatsappUrl;
@@ -158,26 +213,33 @@ export const CartDrawer: React.FC = () => {
               <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />
               <div>
                 <p className="text-xs uppercase tracking-widest text-[#9A7B36] font-semibold">
-                  Pedido Registrado
+                  Pedido y Factura Digital Emitida
                 </p>
                 <h3 className="font-serif text-2xl font-semibold text-[#18181B] mt-1">
                   Código {confirmed.order.order_code}
                 </h3>
                 <p className="text-sm text-[#18181B]/70 mt-2">
-                  Tu pedido ha sido guardado con éxito. Si WhatsApp no se abrió automáticamente,
-                  pulsa el botón inferior para enviar el detalle a nuestro equipo.
+                  Tu pedido y factura digital SENIAT han sido registrados en la plataforma.
                 </p>
               </div>
 
               <div className="bg-[#FAF7F2] rounded-md p-4 text-left text-xs space-y-1.5 border border-[#18181B]/10">
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Cliente</span>
-                  <span className="font-medium text-[#18181B]">{confirmed.order.customer_name}</span>
+                  <span className="text-[#18181B]/60">Factura Digital N°</span>
+                  <span className="font-mono font-bold text-[#18181B]">
+                    {confirmed.invoice.invoice_number}
+                  </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Origen</span>
+                  <span className="text-[#18181B]/60">Cliente / RIF</span>
                   <span className="font-medium text-[#18181B]">
-                    {confirmed.order.order_source || 'Web Oficial'}
+                    {confirmed.order.customer_name} ({confirmed.invoice.customer_document})
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#18181B]/60">Método de Pago</span>
+                  <span className="font-medium text-[#18181B]">
+                    {confirmed.invoice.payment_method_label}
                   </span>
                 </div>
                 <div className="flex justify-between">
@@ -186,15 +248,36 @@ export const CartDrawer: React.FC = () => {
                     {confirmed.order.partner_code || settings.partner_code}
                   </span>
                 </div>
+                <div className="flex justify-between pt-1 border-t border-[#18181B]/10">
+                  <span className="text-[#18181B]/60">Total ({settings.currency_symbol})</span>
+                  <span className="font-mono font-bold tabular-nums text-[#18181B]">
+                    {formatMoney(confirmed.invoice.total_usd, settings.currency_symbol)}
+                  </span>
+                </div>
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Total</span>
-                  <span className="font-semibold tabular-nums text-[#18181B]">
-                    {formatMoney(confirmed.order.total, settings.currency_symbol)}
+                  <span className="text-[#18181B]/60">Equivalente BCV</span>
+                  <span className="font-mono font-semibold tabular-nums text-[#18181B]">
+                    {formatVes(confirmed.invoice.total_usd, confirmed.invoice.bcv_rate)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#18181B]/60">Binance USDT (Bs.)</span>
+                  <span className="font-mono tabular-nums text-[#9A7B36]">
+                    {formatVes(confirmed.invoice.total_usd, confirmed.invoice.binance_rate)}
                   </span>
                 </div>
               </div>
 
               <div className="space-y-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedInvoice(confirmed.invoice)}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] transition-colors cursor-pointer"
+                >
+                  <FileText className="w-4 h-4 text-[#C9A962]" />
+                  <span>Ver / Imprimir Factura Digital</span>
+                </button>
+
                 <a
                   href={confirmed.whatsappUrl}
                   target="_blank"
@@ -317,10 +400,10 @@ export const CartDrawer: React.FC = () => {
                 })}
               </div>
 
-              {/* Simple Checkout Form */}
+              {/* Simple Checkout Form + Payment Methods */}
               <form id="checkout-form" onSubmit={handleSubmitOrder} className="space-y-3 pt-2">
                 <h3 className="font-serif text-lg font-semibold text-[#18181B]">
-                  Datos para Confirmar Pedido
+                  Datos para Factura Digital y Entrega
                 </h3>
 
                 {errorMsg && (
@@ -329,18 +412,33 @@ export const CartDrawer: React.FC = () => {
                   </p>
                 )}
 
-                <div>
-                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                    Nombre completo *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="Ej. María Fernández"
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                      Nombre / Razón Social *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder="Ej. María Fernández"
+                      className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                      Cédula / RIF *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={customerDocument}
+                      onChange={(e) => setCustomerDocument(e.target.value)}
+                      placeholder="Ej. V-19482310"
+                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -352,14 +450,14 @@ export const CartDrawer: React.FC = () => {
                     required
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="Ej. 0422-0273766"
+                    placeholder="Ej. 0424-5088648"
                     className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                    Dirección de entrega *
+                    Dirección fiscal / entrega *
                   </label>
                   <input
                     type="text"
@@ -368,6 +466,65 @@ export const CartDrawer: React.FC = () => {
                     onChange={(e) => setCustomerAddress(e.target.value)}
                     placeholder="Ciudad, urbanización, calle y referencia"
                     className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                  />
+                </div>
+
+                {/* Diverse Payment Methods Selector */}
+                <div className="pt-2 space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#18181B]">
+                    <CreditCard className="w-4 h-4 text-[#9A7B36]" />
+                    <span>Método de Pago *</span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {activePaymentMethods.map((method) => {
+                      const active = method.id === paymentMethod;
+                      return (
+                        <label
+                          key={method.id}
+                          className={`block p-2.5 rounded-md border text-xs cursor-pointer transition-colors ${
+                            active
+                              ? 'border-[#18181B] bg-white shadow-xs'
+                              : 'border-[#18181B]/15 bg-white/60 hover:bg-white'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <input
+                                type="radio"
+                                name="paymentMethod"
+                                checked={active}
+                                onChange={() => setPaymentMethod(method.id)}
+                                className="accent-[#18181B]"
+                              />
+                              <span className="font-semibold text-[#18181B]">{method.name}</span>
+                            </div>
+                            {method.apply_igtf && settings.enable_igtf && (
+                              <span className="text-[10px] font-mono text-[#9A7B36]">
+                                +{settings.igtf_percent}% IGTF
+                              </span>
+                            )}
+                          </div>
+                          {active && (
+                            <p className="mt-1.5 pl-5 text-[11px] text-[#18181B]/70 leading-snug">
+                              {method.details}
+                            </p>
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    N° de Referencia / Comprobante (opcional si pagas al recibir)
+                  </label>
+                  <input
+                    type="text"
+                    value={paymentReference}
+                    onChange={(e) => setPaymentReference(e.target.value)}
+                    placeholder="Ej. últimos 6 dígitos o ID Binance"
+                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
                   />
                 </div>
 
@@ -391,25 +548,45 @@ export const CartDrawer: React.FC = () => {
         {/* Footer Totals */}
         {!confirmed && cart.length > 0 && (
           <div className="p-5 border-t border-[#18181B]/10 bg-white space-y-3">
-            <div className="space-y-1 text-sm">
+            <div className="space-y-1 text-xs">
               <div className="flex justify-between text-[#18181B]/70">
-                <span>Subtotal</span>
-                <span className="tabular-nums">
+                <span>Base Imponible + IVA ({settings.iva_percent}%)</span>
+                <span className="font-mono tabular-nums">
                   {formatMoney(subtotal, settings.currency_symbol)}
                 </span>
               </div>
               <div className="flex justify-between text-[#18181B]/70">
                 <span>Envío</span>
-                <span className="tabular-nums">
+                <span className="font-mono tabular-nums">
                   {shippingCost === 0
                     ? 'Gratis'
                     : formatMoney(shippingCost, settings.currency_symbol)}
                 </span>
               </div>
-              <div className="flex justify-between font-semibold text-base text-[#18181B] pt-1 border-t border-[#18181B]/10">
+              {fiscal.igtfAmountUsd > 0 && (
+                <div className="flex justify-between text-[#9A7B36] font-medium">
+                  <span>IGTF ({settings.igtf_percent}% divisas)</span>
+                  <span className="font-mono tabular-nums">
+                    {formatMoney(fiscal.igtfAmountUsd, settings.currency_symbol)}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between font-semibold text-base text-[#18181B] pt-1.5 border-t border-[#18181B]/10">
                 <span>Total</span>
-                <span className="tabular-nums">
-                  {formatMoney(total, settings.currency_symbol)}
+                <span className="font-mono tabular-nums">
+                  {formatMoney(fiscal.totalUsd, settings.currency_symbol)}
+                </span>
+              </div>
+              <div className="flex justify-between text-[#18181B]/80">
+                <span>Equivalente BCV ({activeBcvRate.toFixed(2)} Bs/$)</span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {formatVes(fiscal.totalUsd, activeBcvRate)}
+                </span>
+              </div>
+              <div className="flex justify-between text-[#9A7B36]">
+                <span>Binance ({formatUsdt(fiscal.totalUsd)})</span>
+                <span className="font-mono font-semibold tabular-nums">
+                  {formatVes(fiscal.totalUsd, activeBinanceRate)}
                 </span>
               </div>
             </div>
@@ -420,7 +597,7 @@ export const CartDrawer: React.FC = () => {
               disabled={submitting}
               className="w-full py-3 px-4 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] disabled:opacity-50 transition-colors cursor-pointer"
             >
-              {submitting ? 'Confirmando pedido...' : 'Confirmar y Enviar por WhatsApp'}
+              {submitting ? 'Emitiendo Factura y Pedido...' : 'Confirmar, Facturar y Enviar por WhatsApp'}
             </button>
           </div>
         )}
