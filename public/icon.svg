@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#18181B"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#C9A962" stroke-width="10"/>
+  <path d="M256 120c36 52 72 88 72 138 0 42-32 74-72 74s-72-32-72-74c0-50 36-86 72-138z" fill="#B91C1C"/>
+  <path d="M256 154c24 38 46 66 46 102 0 28-20 48-46 48s-46-20-46-48c0-36 22-64 46-102z" fill="#FAF7F2" opacity="0.92"/>
+  <text x="256" y="395" text-anchor="middle" font-family="Georgia, serif" font-size="68" font-weight="bold" fill="#C9A962" letter-spacing="6">YUNZAN</text>
+</svg>

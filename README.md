@@ -1,11 +1,116 @@
-<div align="center">
+# Adornos Elegantes Yunzan — Tienda Online, CRM con KYC y Panel Súper Usuario
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Tienda online estática, responsive (mobile-first), instalable como PWA y lista para desplegar gratuitamente en **GitHub Pages**, respaldada por **Supabase** (PostgreSQL + Auth + Storage con RLS) y **Google Maps Platform**.
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## 1. Estructura de Carpetas
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+```text
+├── .github/workflows/deploy.yml   # Build y despliegue automático en GitHub Pages
+├── public/
+│   ├── assets/aistudio/...        # Logo oficial de Adornos Elegantes Yunzan
+│   ├── icon.svg                   # Ícono vectorial PWA / Favicon
+│   ├── pwa-192x192.png            # Ícono PWA estándar 192px
+│   ├── pwa-512x512.png            # Ícono PWA estándar 512px
+│   ├── pwa-maskable-512x512.png   # Ícono PWA maskable con margen seguro
+│   └── apple-touch-icon.png       # Ícono iOS Safari 180px
+├── supabase/
+│   └── schema.sql                 # Tablas, secuencias YZ, funciones RPC, buckets y RLS
+├── src/
+│   ├── assets/images/             # Fotografías de estudio del catálogo inicial
+│   ├── components/
+│   │   ├── AdminCRMPanel.tsx      # Control personalizado por cliente y revisión KYC
+│   │   ├── CartDrawer.tsx         # Carrito lateral, barra de envío gratis y checkout WhatsApp
+│   │   ├── FlashDeals.tsx         # Ofertas relámpago con cuenta regresiva
+│   │   ├── Footer.tsx             # Sellos de confianza, botón PWA y firma
+│   │   ├── HeroBanner.tsx         # Banner rotativo editorial
+│   │   ├── Navbar.tsx             # Barra de navegación principal
+│   │   ├── ProductCard.tsx        # Tarjeta de producto con % descuento y stock bajo
+│   │   ├── ProductDetailModal.tsx # Galería multi-imagen con zoom y variantes
+│   │   ├── PWAInstallButton.tsx   # Prompt de instalación PWA y detector offline
+│   │   ├── StoreLocationMap.tsx   # Ubicación de la sede en Google Maps
+│   │   └── WhatsAppFab.tsx        # Botón flotante de WhatsApp
+│   ├── context/StoreContext.tsx   # Estado global sincronizado con Supabase + fallback local
+│   ├── data/seedData.ts           # 12 productos de ejemplo, categorías, banners y reseñas
+│   ├── hooks/                     # usePWAInstall, useOnlineStatus
+│   ├── lib/supabase.ts            # Cliente Supabase seguro (solo clave anon pública)
+│   ├── pages/
+│   │   ├── HomePage.tsx           # Tienda pública con buscador, filtros y sede en mapa
+│   │   ├── TrackOrderPage.tsx     # Seguimiento de pedido con línea de tiempo (YZ-XXXXX)
+│   │   ├── ClientPortalPage.tsx   # Registro CRM, carga KYC WebP y panel del cliente
+│   │   └── AdminPage.tsx          # Panel Súper Usuario (/admin)
+│   ├── types/index.ts             # Tipos TypeScript
+│   └── utils/
+│       ├── formatters.ts          # Moneda, descuentos, generador de enlaces WhatsApp
+│       └── imageCompressor.ts     # Compresión automática en navegador a WebP (máx. 800px)
+├── .env.example
+├── index.html
+├── package.json
+└── vite.config.ts
+```
 
-</div>
+---
+
+## 2. Configuración Inicial de Supabase (100% Gratis)
+
+1. Crea una cuenta y un nuevo proyecto en [Supabase](https://supabase.com).
+2. Ve a **SQL Editor** → **New Query**, pega el contenido completo de `supabase/schema.sql` y haz clic en **Run**.
+   - Esto crea todas las tablas (`profiles`, `store_settings`, `categories`, `banners`, `products`, `crm_customers`, `orders`, `reviews`).
+   - Crea las funciones RPC seguras `place_store_order` (genera códigos secuenciales `YZ-00123`) y `track_store_order` (permite rastrear un pedido sin exponer datos privados de otros clientes).
+   - Configura **Row Level Security (RLS)** para que **solo el rol `admin`** pueda modificar productos, banners, categorías, pedidos, aprobación KYC y configuración de tienda.
+   - Crea los buckets de Storage `product-images` (lectura pública) y `kyc-docs` (privado: solo el cliente dueño y el administrador acceden mediante URLs firmadas).
+3. Copia tus credenciales públicas en **Project Settings → API**:
+   - `Project URL` → `VITE_SUPABASE_URL`
+   - `anon public key` → `VITE_SUPABASE_ANON_KEY`
+   - *(Nunca uses la `service_role` key en el frontend.)*
+
+---
+
+## 3. Cómo Crear el Primer Usuario Súper Administrador (`admin`)
+
+El archivo `supabase/schema.sql` asigna automáticamente el rol `admin` al correo **`vectorgestor@gmail.com`** al registrarse o crearse en Supabase Auth.
+
+1. En tu panel de Supabase ve a **Authentication → Users → Add user → Create new user** (o regístrate desde la tienda en `#/cliente`) usando el correo **`vectorgestor@gmail.com`** y tu contraseña elegida.
+2. Si el usuario ya existía antes de ejecutar `schema.sql`, promuévelo en **SQL Editor**:
+
+```sql
+update public.profiles
+set role = 'admin'
+where lower(email) = 'vectorgestor@gmail.com';
+```
+
+3. Inicia sesión en `#/admin` con ese correo y tu contraseña. Desde el botón **Cargar 12 Productos Demo** en el Dashboard podrás poblar inmediatamente el catálogo inicial en tu base de datos.
+
+---
+
+## 4. Configuración de Google Maps Platform (Sede de la Tienda)
+
+1. Habilita **Maps JavaScript API** en tu proyecto de Google Cloud.
+2. Restringe tu clave API por **Referentes HTTP** (por ejemplo `https://tu-usuario.github.io/*` y `http://localhost:3000/*`) y limita la clave únicamente a **Maps JavaScript API**.
+3. Configura la variable `VITE_GOOGLE_MAPS_API_KEY`.
+4. Desde `#/admin → Configuración`, puedes editar la dirección, horario y coordenadas GPS exactas de tu sede (o usar el botón **Usar mi GPS actual**).
+
+---
+
+## 5. Despliegue Automático en GitHub Pages
+
+1. Sube este repositorio a GitHub en la rama `main`:
+   ```bash
+   git init
+   git add .
+   git commit -m "Lanzamiento inicial Adornos Elegantes Yunzan"
+   git branch -M main
+   git remote add origin https://github.com/TU-USUARIO/adornos-elegantes-yunzan.git
+   git push -u origin main
+   ```
+2. En GitHub ve a **Settings → Secrets and variables → Actions → New repository secret** y agrega:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_ANON_KEY`
+   - `VITE_GOOGLE_MAPS_API_KEY`
+3. Ve a **Settings → Pages → Build and deployment → Source** y selecciona **GitHub Actions**.
+4. Cada `push` a `main` ejecutará `.github/workflows/deploy.yml`, configurará `VITE_BASE_PATH` automáticamente y publicará tu tienda en `https://TU-USUARIO.github.io/adornos-elegantes-yunzan/`.
+
+---
+
+**Desarrollado por Carlos Smith Zambrano Gonzalez – Desarrollo de Software | empresaalhadiqainvest@gmail.com | WhatsApp 0422-0273766**

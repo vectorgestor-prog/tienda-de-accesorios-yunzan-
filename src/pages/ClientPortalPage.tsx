@@ -1,0 +1,645 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  FileCheck2,
+  LogOut,
+  Receipt,
+  Shield,
+  Upload,
+  UserCheck,
+} from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import { KYCStatus } from '../types';
+import { formatBytes, formatMoney } from '../utils/formatters';
+import { getSignedKycUrl, uploadWebPImage } from '../utils/imageCompressor';
+
+const KYC_LABELS: Record<KYCStatus, { label: string; desc: string; colorClass: string }> = {
+  unsubmitted: {
+    label: 'Sin verificar',
+    desc: 'Sube tu documento de identidad y selfie para activar beneficios mayoristas y despacho prioritario.',
+    colorClass: 'text-[#18181B]/70',
+  },
+  pending: {
+    label: 'En revisión KYC',
+    desc: 'Nuestro equipo está validando tus documentos. Recibirás confirmación muy pronto.',
+    colorClass: 'text-amber-700',
+  },
+  verified: {
+    label: 'Identidad Verificada (KYC)',
+    desc: 'Tu cuenta CRM está verificada para compras al detal, mayoristas y atención prioritaria.',
+    colorClass: 'text-emerald-700',
+  },
+  rejected: {
+    label: 'Requiere corrección',
+    desc: 'Por favor vuelve a cargar imágenes legibles de tu documento.',
+    colorClass: 'text-[#B91C1C]',
+  },
+};
+
+export const ClientPortalPage: React.FC = () => {
+  const {
+    authSession,
+    isSupabaseReady,
+    loginWithEmail,
+    registerCustomer,
+    loginDemoSession,
+    logout,
+    crmCustomers,
+    orders,
+    transactions,
+    upsertMyCRMProfile,
+    settings,
+  } = useStore();
+
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [fullName, setFullName] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+
+  const myCrm = authSession
+    ? crmCustomers.find((c) => c.user_id === authSession.userId) || null
+    : null;
+
+  const [crmForm, setCrmForm] = useState({
+    full_name: '',
+    business_name: '',
+    phone: '',
+    address: '',
+    city: '',
+    document_type: 'V' as 'V' | 'E' | 'J' | 'Pasaporte',
+    document_number: '',
+    kyc_id_front_path: '',
+    kyc_selfie_path: '',
+  });
+  const [idPreview, setIdPreview] = useState('');
+  const [selfiePreview, setSelfiePreview] = useState('');
+  const [compressionNote, setCompressionNote] = useState('');
+  const [savingMsg, setSavingMsg] = useState('');
+  const [savingBusy, setSavingBusy] = useState(false);
+
+  useEffect(() => {
+    if (myCrm) {
+      setCrmForm({
+        full_name: myCrm.full_name,
+        business_name: myCrm.business_name,
+        phone: myCrm.phone,
+        address: myCrm.address,
+        city: myCrm.city,
+        document_type: myCrm.document_type,
+        document_number: myCrm.document_number,
+        kyc_id_front_path: myCrm.kyc_id_front_path,
+        kyc_selfie_path: myCrm.kyc_selfie_path,
+      });
+      getSignedKycUrl(myCrm.kyc_id_front_path).then(setIdPreview);
+      getSignedKycUrl(myCrm.kyc_selfie_path).then(setSelfiePreview);
+    } else if (authSession) {
+      setCrmForm((prev) => ({ ...prev, full_name: authSession.fullName }));
+    }
+  }, [myCrm, authSession]);
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      if (authMode === 'login') {
+        await loginWithEmail(email, password);
+      } else {
+        await registerCustomer(email, password, fullName);
+      }
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Error de autenticación.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleKycUpload = async (
+    field: 'kyc_id_front_path' | 'kyc_selfie_path',
+    file: File | undefined
+  ) => {
+    if (!file || !authSession) return;
+    setSavingMsg('');
+    try {
+      const { pathOrUrl, compressed } = await uploadWebPImage(
+        file,
+        'kyc-docs',
+        authSession.userId
+      );
+      setCrmForm((prev) => ({ ...prev, [field]: pathOrUrl }));
+      if (field === 'kyc_id_front_path') setIdPreview(compressed.dataUrl);
+      else setSelfiePreview(compressed.dataUrl);
+
+      setCompressionNote(
+        `Imagen comprimida a WebP (${compressed.width}x${compressed.height}px): ${formatBytes(
+          compressed.originalBytes
+        )} → ${formatBytes(compressed.compressedBytes)}`
+      );
+    } catch (err) {
+      setSavingMsg(err instanceof Error ? err.message : 'Error procesando imagen KYC.');
+    }
+  };
+
+  const handleSaveCrmAndKyc = async (submitKycForReview: boolean) => {
+    setSavingBusy(true);
+    setSavingMsg('');
+    try {
+      await upsertMyCRMProfile({
+        ...crmForm,
+        kyc_status: submitKycForReview ? 'pending' : myCrm?.kyc_status || 'unsubmitted',
+        kyc_submitted_at: submitKycForReview ? new Date().toISOString() : myCrm?.kyc_submitted_at,
+      });
+      setSavingMsg(
+        submitKycForReview
+          ? 'Perfil CRM guardado y documentos KYC enviados para verificación.'
+          : 'Datos CRM actualizados correctamente.'
+      );
+    } catch (err) {
+      setSavingMsg(err instanceof Error ? err.message : 'No se pudo guardar el perfil.');
+    } finally {
+      setSavingBusy(false);
+    }
+  };
+
+  if (!authSession) {
+    return (
+      <div className="max-w-lg mx-auto px-4 sm:px-6 py-12">
+        <div className="bg-white border border-[#18181B]/10 rounded-xl p-7 sm:p-9 shadow-xs">
+          <p className="text-xs font-medium uppercase tracking-widest text-[#9A7B36]">
+            Portal de Clientes CRM & KYC
+          </p>
+          <h1 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
+            {authMode === 'login' ? 'Iniciar Sesión' : 'Crear Cuenta de Cliente'}
+          </h1>
+          <p className="text-sm text-[#18181B]/70 mt-2">
+            Regístrate para gestionar tus direcciones, verificar tu identidad (KYC) y acceder a
+            precios mayoristas personalizados.
+          </p>
+
+          <div className="mt-5 inline-flex p-1 bg-[#F3EDE2] rounded-lg w-full">
+            <button
+              type="button"
+              onClick={() => setAuthMode('login')}
+              className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                authMode === 'login' ? 'bg-white text-[#18181B] shadow-xs' : 'text-[#18181B]/70'
+              }`}
+            >
+              Ya tengo cuenta
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthMode('register')}
+              className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                authMode === 'register'
+                  ? 'bg-white text-[#18181B] shadow-xs'
+                  : 'text-[#18181B]/70'
+              }`}
+            >
+              Registrarme en CRM
+            </button>
+          </div>
+
+          <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
+            {authError && (
+              <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-[#B91C1C]">
+                {authError}
+              </div>
+            )}
+
+            {authMode === 'register' && (
+              <div>
+                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  Nombre completo o Razón Social
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                Correo electrónico
+              </label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                Contraseña
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={authBusy}
+              className="w-full py-3 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] transition-colors cursor-pointer"
+            >
+              {authBusy
+                ? 'Procesando...'
+                : authMode === 'login'
+                ? 'Entrar a mi Panel'
+                : 'Registrar Cuenta CRM'}
+            </button>
+          </form>
+
+          {!isSupabaseReady && (
+            <div className="mt-6 pt-5 border-t border-[#18181B]/10 space-y-2.5">
+              <p className="text-xs text-[#18181B]/65">
+                Modo Vista Previa Local activo (sin claves Supabase en este entorno). Puedes probar
+                el portal personalizado de cliente inmediatamente:
+              </p>
+              <button
+                type="button"
+                onClick={() => loginDemoSession('customer')}
+                className="w-full py-2.5 px-4 rounded-md border border-[#C9A962] bg-[#FAF7F2] text-[#18181B] text-xs font-semibold hover:bg-[#F3EDE2] transition-colors cursor-pointer"
+              >
+                Entrar como Cliente Demo (Valentina Mendoza)
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const kycStatus: KYCStatus = myCrm?.kyc_status || 'unsubmitted';
+  const kycInfo = KYC_LABELS[kycStatus];
+  const myOrders = orders.filter(
+    (o) =>
+      o.customer_user_id === authSession.userId ||
+      (myCrm && o.customer_phone === myCrm.phone)
+  );
+  const myTransactions = transactions.filter(
+    (t) =>
+      t.customer_user_id === authSession.userId ||
+      (myCrm && t.customer_phone === myCrm.phone)
+  );
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+      {/* Header Bar */}
+      <div className="bg-[#18181B] text-[#FAF7F2] rounded-xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+        <div>
+          <p className="text-xs uppercase tracking-widest text-[#C9A962]">
+            Panel Personalizado de Cliente
+          </p>
+          <h1 className="font-serif text-3xl font-semibold mt-1">
+            Hola, {myCrm?.full_name || authSession.fullName}
+          </h1>
+          <p className="text-xs text-[#FAF7F2]/70 mt-1">
+            {authSession.email} · Segmento:{' '}
+            <strong className="text-[#C9A962]">{myCrm?.segment || 'Minorista'}</strong>
+            {myCrm && myCrm.discount_percent > 0 && (
+              <> · Descuento asignado: {myCrm.discount_percent}%</>
+            )}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={logout}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-[#FAF7F2]/25 text-xs font-medium hover:border-[#C9A962] hover:text-[#C9A962] self-start md:self-auto cursor-pointer"
+        >
+          <LogOut className="w-4 h-4" />
+          Cerrar Sesión
+        </button>
+      </div>
+
+      {/* KYC Status Banner */}
+      <div className="bg-white border border-[#18181B]/10 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          {kycStatus === 'verified' ? (
+            <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
+          ) : kycStatus === 'pending' ? (
+            <Clock className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
+          ) : kycStatus === 'rejected' ? (
+            <AlertCircle className="w-6 h-6 text-[#B91C1C] shrink-0 mt-0.5" />
+          ) : (
+            <Shield className="w-6 h-6 text-[#9A7B36] shrink-0 mt-0.5" />
+          )}
+          <div>
+            <p className={`text-sm font-semibold ${kycInfo.colorClass}`}>{kycInfo.label}</p>
+            <p className="text-xs text-[#18181B]/70 mt-0.5">{kycInfo.desc}</p>
+            {kycStatus === 'rejected' && myCrm?.kyc_rejection_reason && (
+              <p className="text-xs text-[#B91C1C] mt-1 font-medium">
+                Motivo: {myCrm.kyc_rejection_reason}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {myCrm && myCrm.credit_limit > 0 && (
+          <div className="text-left sm:text-right shrink-0">
+            <p className="text-xs text-[#18181B]/60">Cupo Mayorista Aprobado</p>
+            <p className="font-mono text-lg font-bold tabular-nums text-[#18181B]">
+              {formatMoney(myCrm.credit_limit, settings.currency_symbol)}
+            </p>
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* Left: CRM Profile + KYC Upload */}
+        <div className="lg:col-span-7 bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-5">
+          <div className="flex items-center gap-2 pb-3 border-b border-[#18181B]/10">
+            <UserCheck className="w-5 h-5 text-[#9A7B36]" />
+            <h2 className="font-serif text-xl font-semibold text-[#18181B]">
+              Datos CRM y Verificación KYC
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                Nombre completo
+              </label>
+              <input
+                type="text"
+                value={crmForm.full_name}
+                onChange={(e) => setCrmForm({ ...crmForm, full_name: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                Empresa / Comercio (opcional)
+              </label>
+              <input
+                type="text"
+                value={crmForm.business_name}
+                onChange={(e) => setCrmForm({ ...crmForm, business_name: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                Tipo de Documento
+              </label>
+              <select
+                value={crmForm.document_type}
+                onChange={(e) =>
+                  setCrmForm({
+                    ...crmForm,
+                    document_type: e.target.value as 'V' | 'E' | 'J' | 'Pasaporte',
+                  })
+                }
+                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+              >
+                <option value="V">Cédula (V)</option>
+                <option value="E">Extranjero (E)</option>
+                <option value="J">RIF Jurídico (J)</option>
+                <option value="Pasaporte">Pasaporte</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                Número de Documento
+              </label>
+              <input
+                type="text"
+                value={crmForm.document_number}
+                onChange={(e) => setCrmForm({ ...crmForm, document_number: e.target.value })}
+                placeholder="Ej. 19.482.310"
+                className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                Teléfono / WhatsApp
+              </label>
+              <input
+                type="tel"
+                value={crmForm.phone}
+                onChange={(e) => setCrmForm({ ...crmForm, phone: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">Ciudad</label>
+              <input
+                type="text"
+                value={crmForm.city}
+                onChange={(e) => setCrmForm({ ...crmForm, city: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                Dirección de entrega predeterminada
+              </label>
+              <input
+                type="text"
+                value={crmForm.address}
+                onChange={(e) => setCrmForm({ ...crmForm, address: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+              />
+            </div>
+          </div>
+
+          {/* KYC Upload Slots (WebP max 800px) */}
+          <div className="pt-4 border-t border-[#18181B]/10 space-y-3">
+            <div className="flex items-center gap-2">
+              <FileCheck2 className="w-4 h-4 text-[#9A7B36]" />
+              <h3 className="text-sm font-semibold text-[#18181B]">
+                Documentos KYC (compresión automática a WebP)
+              </h3>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center cursor-pointer hover:border-[#C9A962] bg-[#FAF7F2]">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleKycUpload('kyc_id_front_path', e.target.files?.[0])}
+                />
+                {idPreview ? (
+                  <img
+                    src={idPreview}
+                    alt="Documento de identidad"
+                    className="w-full h-28 object-cover rounded mb-2"
+                  />
+                ) : (
+                  <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
+                )}
+                <span className="text-xs font-medium text-[#18181B]">
+                  Cédula / RIF Frontal
+                </span>
+              </label>
+
+              <label className="block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center cursor-pointer hover:border-[#C9A962] bg-[#FAF7F2]">
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleKycUpload('kyc_selfie_path', e.target.files?.[0])}
+                />
+                {selfiePreview ? (
+                  <img
+                    src={selfiePreview}
+                    alt="Selfie con documento"
+                    className="w-full h-28 object-cover rounded mb-2"
+                  />
+                ) : (
+                  <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
+                )}
+                <span className="text-xs font-medium text-[#18181B]">
+                  Selfie o Comprobante Comercial
+                </span>
+              </label>
+            </div>
+
+            {compressionNote && (
+              <p className="text-xs font-mono text-emerald-700">{compressionNote}</p>
+            )}
+            {savingMsg && (
+              <p className="text-xs font-medium text-[#9A7B36] bg-[#FAF7F2] p-2.5 rounded border border-[#C9A962]/40">
+                {savingMsg}
+              </p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-3 pt-2">
+            <button
+              type="button"
+              disabled={savingBusy}
+              onClick={() => handleSaveCrmAndKyc(false)}
+              className="px-4 py-2.5 rounded-md border border-[#18181B]/20 text-xs font-semibold text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
+            >
+              Guardar Datos
+            </button>
+            <button
+              type="button"
+              disabled={savingBusy || !crmForm.document_number}
+              onClick={() => handleSaveCrmAndKyc(true)}
+              className="px-5 py-2.5 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] disabled:opacity-45 cursor-pointer"
+            >
+              Enviar Verificación KYC
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Client's Orders & Completed Transactions History */}
+        <div className="lg:col-span-5 space-y-6">
+          <div className="bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-4">
+            <h2 className="font-serif text-xl font-semibold text-[#18181B] pb-3 border-b border-[#18181B]/10">
+              Mis Pedidos Recientes
+            </h2>
+
+            {myOrders.length === 0 ? (
+              <p className="text-sm text-[#18181B]/65 py-6 text-center">
+                Aún no tienes pedidos asociados a este perfil.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {myOrders.map((ord) => (
+                  <div
+                    key={ord.id}
+                    className="p-4 rounded-lg border border-[#18181B]/10 bg-[#FAF7F2] flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="font-mono text-sm font-bold text-[#18181B]">{ord.order_code}</p>
+                      <p className="text-xs text-[#18181B]/60 mt-0.5">
+                        {ord.status} ·{' '}
+                        <span className="tabular-nums font-semibold text-[#18181B]">
+                          {formatMoney(ord.total, settings.currency_symbol)}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-[#18181B]/55 mt-0.5">
+                        {ord.order_source || 'Web Oficial'} · Socio:{' '}
+                        <span className="font-mono text-[#9A7B36]">
+                          {ord.partner_code || settings.partner_code}
+                        </span>
+                      </p>
+                    </div>
+                    <Link
+                      to={`/seguir?code=${encodeURIComponent(ord.order_code)}`}
+                      className="px-3 py-1.5 rounded bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] whitespace-nowrap shrink-0"
+                    >
+                      Seguir
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b border-[#18181B]/10">
+              <Receipt className="w-5 h-5 text-[#9A7B36]" />
+              <h2 className="font-serif text-xl font-semibold text-[#18181B]">
+                Historial de Transacciones Completadas
+              </h2>
+            </div>
+
+            {myTransactions.length === 0 ? (
+              <p className="text-sm text-[#18181B]/65 py-6 text-center">
+                Aquí aparecerán tus transacciones completadas al entregarse cada pedido.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {myTransactions.map((txn) => (
+                  <div
+                    key={txn.id}
+                    className="p-4 rounded-lg border border-emerald-700/20 bg-[#FAF7F2] space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs font-bold text-[#18181B]">
+                        {txn.transaction_ref}
+                      </span>
+                      <span className="font-mono text-sm font-bold tabular-nums text-emerald-700">
+                        {formatMoney(txn.total, settings.currency_symbol)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#18181B]/70">
+                      Pedido <span className="font-mono font-medium">{txn.order_code}</span> ·{' '}
+                      {new Date(txn.completed_at).toLocaleDateString('es-VE', {
+                        dateStyle: 'medium',
+                      })}
+                    </p>
+                    <p className="text-[11px] text-[#18181B]/55">
+                      {txn.order_source} · Socio:{' '}
+                      <span className="font-mono font-semibold text-[#9A7B36]">
+                        {txn.partner_code}
+                      </span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

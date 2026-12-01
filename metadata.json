@@ -1,0 +1,6 @@
+{
+  "name": "Adornos Elegantes Yunzan",
+  "description": "Tienda online elegante especializada en pelucas, extensiones y accesorios para el cabello con seguimiento de pedidos, historial de transacciones, código de socio smith solutions, CRM con KYC y ubicación en Google Maps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

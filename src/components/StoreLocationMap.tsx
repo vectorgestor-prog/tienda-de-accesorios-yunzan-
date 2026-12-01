@@ -1,0 +1,152 @@
+import React, { useState } from 'react';
+import {
+  APIProvider,
+  AdvancedMarker,
+  InfoWindow,
+  Map as GoogleMap,
+  Pin,
+  useAdvancedMarkerRef,
+} from '@vis.gl/react-google-maps';
+import { Clock, ExternalLink, MapPin, Navigation } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+
+const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || '';
+
+interface HQMarkerProps {
+  lat: number;
+  lng: number;
+  storeName: string;
+  address: string;
+  hours: string;
+}
+
+const StoreHQMarker: React.FC<HQMarkerProps> = ({ lat, lng, storeName, address, hours }) => {
+  const [markerRef, marker] = useAdvancedMarkerRef();
+  const [open, setOpen] = useState(true);
+
+  return (
+    <>
+      <AdvancedMarker
+        ref={markerRef}
+        position={{ lat, lng }}
+        title={storeName}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        <Pin background="#18181B" borderColor="#C9A962" glyphColor="#C9A962" scale={1.2} />
+      </AdvancedMarker>
+
+      {open && marker && (
+        <InfoWindow anchor={marker} maxWidth={260} onCloseClick={() => setOpen(false)}>
+          <div className="p-1 text-[#18181B]">
+            <p className="font-serif font-bold text-sm">{storeName}</p>
+            <p className="text-xs text-[#18181B]/75 mt-1">{address}</p>
+            <p className="text-[11px] text-[#9A7B36] mt-1 font-medium">{hours}</p>
+          </div>
+        </InfoWindow>
+      )}
+    </>
+  );
+};
+
+export const StoreLocationMap: React.FC = () => {
+  const { settings } = useStore();
+  const position = {
+    lat: Number(settings.store_lat) || 10.4959,
+    lng: Number(settings.store_lng) || -66.8781,
+  };
+
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${position.lat},${position.lng}`;
+
+  return (
+    <section id="ubicacion" className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        {/* Left: HQ Address Card */}
+        <div className="lg:col-span-5 bg-[#18181B] text-[#FAF7F2] rounded-xl p-7 sm:p-9 flex flex-col justify-between">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-widest text-[#C9A962]">
+              Sede Principal Yunzan
+            </p>
+            <h2 className="font-serif text-3xl font-semibold mt-2 text-balance">
+              Visita Nuestro Showroom y Sede Mayorista
+            </h2>
+            <p className="mt-3 text-sm text-[#FAF7F2]/75 leading-relaxed">
+              Conoce nuestras piezas en persona, retira tus pedidos sin costo de envío o coordina
+              despachos al mayor directamente en nuestra sede física.
+            </p>
+
+            <div className="mt-6 space-y-4 pt-6 border-t border-[#FAF7F2]/15 text-sm">
+              <div className="flex items-start gap-3">
+                <MapPin className="w-4 h-4 text-[#C9A962] mt-0.5 shrink-0" />
+                <span>{settings.store_address}</span>
+              </div>
+              <div className="flex items-start gap-3">
+                <Clock className="w-4 h-4 text-[#C9A962] mt-0.5 shrink-0" />
+                <span>{settings.store_hours}</span>
+              </div>
+              <div className="flex items-start gap-3">
+                <Navigation className="w-4 h-4 text-[#C9A962] mt-0.5 shrink-0" />
+                <span className="font-mono text-xs tabular-nums text-[#FAF7F2]/70">
+                  GPS: {position.lat.toFixed(5)}, {position.lng.toFixed(5)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-8">
+            <a
+              href={directionsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-[#C9A962] text-[#18181B] text-sm font-semibold hover:bg-[#d8b973] transition-colors"
+            >
+              <span>Cómo llegar en Google Maps</span>
+              <ExternalLink className="w-4 h-4" />
+            </a>
+          </div>
+        </div>
+
+        {/* Right: Interactive Google Map */}
+        <div className="lg:col-span-7 rounded-xl overflow-hidden border border-[#18181B]/15 bg-[#F3EDE2] min-h-[380px] h-[380px] lg:h-auto">
+          {MAPS_API_KEY ? (
+            <APIProvider apiKey={MAPS_API_KEY} libraries={['marker']} language="es" region="VE">
+              <GoogleMap
+                mapId="DEMO_MAP_ID"
+                defaultCenter={position}
+                center={position}
+                defaultZoom={15}
+                gestureHandling="cooperative"
+                internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+                className="w-full h-full min-h-[380px]"
+              >
+                <StoreHQMarker
+                  lat={position.lat}
+                  lng={position.lng}
+                  storeName={settings.store_name}
+                  address={settings.store_address}
+                  hours={settings.store_hours}
+                />
+              </GoogleMap>
+            </APIProvider>
+          ) : (
+            <div className="w-full h-full min-h-[380px] flex flex-col items-center justify-center p-8 text-center">
+              <MapPin className="w-10 h-10 text-[#9A7B36] mb-3" />
+              <p className="font-serif text-xl font-semibold text-[#18181B]">
+                Sede {settings.store_name}
+              </p>
+              <p className="text-sm text-[#18181B]/70 max-w-md mt-2">{settings.store_address}</p>
+              <a
+                href={directionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-medium"
+              >
+                Abrir ubicación en Google Maps
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+};
