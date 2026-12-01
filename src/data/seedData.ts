@@ -27,56 +27,7 @@ const IMG_EXTENSIONS = assetPath('src/assets/images/product_extensiones_cabello_
 const IMG_HAIRPINS = assetPath('src/assets/images/product_tiara_perlas_oro_1796160451401.jpg');
 const IMG_SILK_CARE = assetPath('src/assets/images/product_scrunchies_seda_1796160453141.jpg');
 
-export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [
-  {
-    id: 'pago_movil',
-    name: 'Pago Móvil (Bs. a tasa BCV)',
-    currency_mode: 'VES_BCV',
-    details: 'Banco Mercantil (0105) · Teléfono: 0424-5088648 · RIF: J-50482910-3',
-    apply_igtf: false,
-    active: true,
-  },
-  {
-    id: 'transferencia_bs',
-    name: 'Transferencia Bancaria Nacional (Bs.)',
-    currency_mode: 'VES_BCV',
-    details: 'Banco Mercantil / Banesco · Cuenta Corriente · Confirmar titular al WhatsApp',
-    apply_igtf: false,
-    active: true,
-  },
-  {
-    id: 'binance_usdt',
-    name: 'Binance Pay / USDT',
-    currency_mode: 'USDT_BINANCE',
-    details: 'Binance Pay ID / Red TRC20 · Cotizado a tasa diaria Binance USDT/Bs',
-    apply_igtf: false,
-    active: true,
-  },
-  {
-    id: 'zelle',
-    name: 'Zelle (USD)',
-    currency_mode: 'USD',
-    details: 'Solicitar correo titular Zelle verificado al confirmar el pedido (aplica 3% IGTF)',
-    apply_igtf: true,
-    active: true,
-  },
-  {
-    id: 'efectivo_usd',
-    name: 'Efectivo Divisas (USD)',
-    currency_mode: 'USD',
-    details: 'Pago al retirar en showroom o entrega acordada en Caracas (aplica 3% IGTF)',
-    apply_igtf: true,
-    active: true,
-  },
-  {
-    id: 'punto_efectivo_bs',
-    name: 'Punto de Venta / Efectivo Bs. (BCV)',
-    currency_mode: 'VES_BCV',
-    details: 'Disponible en nuestra sede física Centro Comercial Yunzan, Local 12',
-    apply_igtf: false,
-    active: true,
-  },
-];
+export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [];
 
 export const DEFAULT_SETTINGS: StoreSettings = {
   store_name: 'Adornos Elegantes Yunzan',
@@ -86,7 +37,8 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   partner_code: 'smith solutions',
   currency_symbol: '$',
   shipping_cost: 5,
-  free_shipping_threshold: 60,
+  free_shipping_enabled: false,
+  free_shipping_threshold: 0,
   primary_color: '#C9A962',
   secondary_color: '#18181B',
   background_color: '#FAF7F2',

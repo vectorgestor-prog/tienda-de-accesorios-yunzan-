@@ -178,10 +178,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return {
       ...DEFAULT_SETTINGS,
       ...stored,
-      payment_methods:
-        stored.payment_methods && stored.payment_methods.length > 0
-          ? stored.payment_methods
-          : DEFAULT_PAYMENT_METHODS,
+      payment_methods: Array.isArray(stored.payment_methods)
+        ? stored.payment_methods
+        : DEFAULT_PAYMENT_METHODS,
     };
   });
   const [rates, setRates] = useState<ExchangeRatesSnapshot>(() =>
@@ -258,10 +257,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSettings({
           ...DEFAULT_SETTINGS,
           ...remote,
-          payment_methods:
-            remote.payment_methods && remote.payment_methods.length > 0
-              ? remote.payment_methods
-              : DEFAULT_PAYMENT_METHODS,
+          payment_methods: Array.isArray(remote.payment_methods)
+            ? remote.payment_methods
+            : DEFAULT_PAYMENT_METHODS,
         });
       }
       if (revRes.data && revRes.data.length > 0) setReviews(revRes.data as Review[]);
@@ -445,11 +443,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }));
 
       const subtotal = orderItems.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
-      const shippingCost = subtotal >= settings.free_shipping_threshold ? 0 : settings.shipping_cost;
-      const paymentConfig =
-        settings.payment_methods.find((m) => m.id === input.paymentMethod && m.active) ||
-        settings.payment_methods[0] ||
-        DEFAULT_PAYMENT_METHODS[0];
+      const baseShipping = Math.max(0, Number(settings.shipping_cost) || 0);
+      const freeThreshold = Math.max(0, Number(settings.free_shipping_threshold) || 0);
+      const qualifiesForFreeShipping =
+        Boolean(settings.free_shipping_enabled) &&
+        (freeThreshold === 0 || subtotal >= freeThreshold);
+      const shippingCost = qualifiesForFreeShipping ? 0 : baseShipping;
+      const activeMethods = settings.payment_methods.filter((m) => m.active);
+      const paymentConfig = activeMethods.find((m) => m.id === input.paymentMethod);
+      if (!paymentConfig) {
+        throw new Error(
+          'No hay un método de pago activo seleccionado. El administrador debe configurar los métodos de pago.'
+        );
+      }
       const activeBcvRate = rates.bcv_rate || settings.bcv_rate;
       const activeBinanceRate = rates.binance_usdt_rate || settings.binance_usdt_rate;
       const applyIgtf = Boolean(settings.enable_igtf && paymentConfig.apply_igtf);
@@ -1062,6 +1068,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     async (next: StoreSettings) => {
       const sanitized: StoreSettings = {
         ...next,
+        shipping_cost: Math.max(0, Number(next.shipping_cost) || 0),
+        free_shipping_enabled: Boolean(next.free_shipping_enabled),
+        free_shipping_threshold: Math.max(0, Number(next.free_shipping_threshold) || 0),
+        payment_methods: Array.isArray(next.payment_methods)
+          ? next.payment_methods
+              .map((pm, index) => ({
+                ...pm,
+                id: String(pm.id || '').trim() || `pm-${Date.now()}-${index}`,
+                name: String(pm.name || '').trim(),
+                details: String(pm.details || '').trim(),
+                apply_igtf: Boolean(pm.apply_igtf),
+                active: Boolean(pm.active),
+              }))
+              .filter((pm) => pm.name.length > 0)
+          : [],
         store_lat: Math.min(90, Math.max(-90, Number(next.store_lat) || 10.4959)),
         store_lng: Math.min(180, Math.max(-180, Number(next.store_lng) || -66.8781)),
       };

@@ -73,7 +73,8 @@ create table if not exists public.store_settings (
   partner_code text not null default 'smith solutions',
   currency_symbol text not null default '$',
   shipping_cost numeric(10,2) not null default 5.00,
-  free_shipping_threshold numeric(10,2) not null default 60.00,
+  free_shipping_enabled boolean not null default false,
+  free_shipping_threshold numeric(10,2) not null default 0.00,
   primary_color text not null default '#C9A962',
   secondary_color text not null default '#18181B',
   background_color text not null default '#FAF7F2',
@@ -96,6 +97,7 @@ create table if not exists public.store_settings (
 );
 
 alter table public.store_settings
+  add column if not exists free_shipping_enabled boolean not null default false,
   add column if not exists fiscal_razon_social text not null default 'Adornos Elegantes Yunzan C.A.',
   add column if not exists fiscal_rif text not null default 'J-50482910-3',
   add column if not exists iva_percent numeric(5,2) not null default 16.00,
@@ -396,10 +398,13 @@ declare
   v_bcv numeric(12,2) := 930.00;
   v_binance numeric(12,2) := 1068.50;
   v_apply_igtf boolean := false;
-  v_pm_label text := 'Pago Móvil (Bs. a tasa BCV)';
+  v_payment_methods jsonb := '[]'::jsonb;
+  v_pm_obj jsonb := null;
+  v_pm_label text := '';
   v_subtotal numeric(10,2) := 0;
   v_shipping numeric(10,2) := 0;
-  v_threshold numeric(10,2) := 60;
+  v_free_shipping_enabled boolean := false;
+  v_threshold numeric(10,2) := 0;
   v_base_ship numeric(10,2) := 5;
   v_taxable_base numeric(10,2) := 0;
   v_iva_usd numeric(10,2) := 0;
@@ -420,6 +425,7 @@ begin
 
   select
     shipping_cost,
+    free_shipping_enabled,
     free_shipping_threshold,
     coalesce(nullif(trim(partner_code), ''), 'smith solutions'),
     fiscal_razon_social,
@@ -430,10 +436,11 @@ begin
     igtf_percent,
     enable_igtf,
     bcv_rate,
-    binance_usdt_rate
+    binance_usdt_rate,
+    payment_methods
   into
-    v_base_ship, v_threshold, v_partner, v_razon, v_rif, v_store_addr,
-    v_store_phone, v_iva_pct, v_igtf_pct, v_enable_igtf, v_bcv, v_binance
+    v_base_ship, v_free_shipping_enabled, v_threshold, v_partner, v_razon, v_rif, v_store_addr,
+    v_store_phone, v_iva_pct, v_igtf_pct, v_enable_igtf, v_bcv, v_binance, v_payment_methods
   from public.store_settings where id = 1;
 
   if p_bcv_rate is not null and p_bcv_rate > 0 then
@@ -443,26 +450,19 @@ begin
     v_binance := round(p_binance_rate, 2);
   end if;
 
-  case p_payment_method
-    when 'transferencia_bs' then
-      v_pm_label := 'Transferencia Bancaria Nacional (Bs.)';
-      v_apply_igtf := false;
-    when 'binance_usdt' then
-      v_pm_label := 'Binance Pay / USDT';
-      v_apply_igtf := false;
-    when 'zelle' then
-      v_pm_label := 'Zelle (USD)';
-      v_apply_igtf := v_enable_igtf;
-    when 'efectivo_usd' then
-      v_pm_label := 'Efectivo Divisas (USD)';
-      v_apply_igtf := v_enable_igtf;
-    when 'punto_efectivo_bs' then
-      v_pm_label := 'Punto de Venta / Efectivo Bs. (BCV)';
-      v_apply_igtf := false;
-    else
-      v_pm_label := 'Pago Móvil (Bs. a tasa BCV)';
-      v_apply_igtf := false;
-  end case;
+  select elem
+    into v_pm_obj
+    from jsonb_array_elements(coalesce(v_payment_methods, '[]'::jsonb)) as elem
+   where elem->>'id' = trim(coalesce(p_payment_method, ''))
+     and coalesce((elem->>'active')::boolean, true) = true
+   limit 1;
+
+  if v_pm_obj is null then
+    raise exception 'Método de pago no disponible o no configurado por la tienda';
+  end if;
+
+  v_pm_label := coalesce(nullif(trim(v_pm_obj->>'name'), ''), trim(p_payment_method));
+  v_apply_igtf := v_enable_igtf and coalesce((v_pm_obj->>'apply_igtf')::boolean, false);
 
   for v_item in select * from jsonb_array_elements(p_items)
   loop
@@ -501,10 +501,10 @@ begin
       where id = v_prod.id;
   end loop;
 
-  if v_subtotal >= v_threshold then
+  if v_free_shipping_enabled and (coalesce(v_threshold, 0) <= 0 or v_subtotal >= v_threshold) then
     v_shipping := 0;
   else
-    v_shipping := v_base_ship;
+    v_shipping := greatest(0, coalesce(v_base_ship, 0));
   end if;
 
   v_taxable_base := round((v_subtotal + v_shipping) / (1 + v_iva_pct / 100.0), 2);

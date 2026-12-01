@@ -12,13 +12,7 @@ export type CustomerSegment = 'Minorista' | 'Mayorista' | 'VIP';
 
 export type UserRole = 'customer' | 'admin';
 
-export type PaymentMethodId =
-  | 'pago_movil'
-  | 'transferencia_bs'
-  | 'binance_usdt'
-  | 'zelle'
-  | 'efectivo_usd'
-  | 'punto_efectivo_bs';
+export type PaymentMethodId = string;
 
 export type PaymentCurrencyMode = 'VES_BCV' | 'USDT_BINANCE' | 'USD';
 
@@ -230,6 +224,7 @@ export interface StoreSettings {
   partner_code: string;
   currency_symbol: string;
   shipping_cost: number;
+  free_shipping_enabled: boolean;
   free_shipping_threshold: number;
   primary_color: string;
   secondary_color: string;

@@ -44,7 +44,7 @@ export const CartDrawer: React.FC = () => {
   const [customerAddress, setCustomerAddress] = useState('');
   const [customerNotes, setCustomerNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodId>(
-    activePaymentMethods[0]?.id || 'pago_movil'
+    activePaymentMethods[0]?.id || ''
   );
   const [paymentReference, setPaymentReference] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -56,10 +56,11 @@ export const CartDrawer: React.FC = () => {
   } | null>(null);
 
   useEffect(() => {
-    if (
-      activePaymentMethods.length > 0 &&
-      !activePaymentMethods.some((m) => m.id === paymentMethod)
-    ) {
+    if (activePaymentMethods.length === 0) {
+      if (paymentMethod !== '') setPaymentMethod('');
+      return;
+    }
+    if (!activePaymentMethods.some((m) => m.id === paymentMethod)) {
       setPaymentMethod(activePaymentMethods[0].id);
     }
   }, [activePaymentMethods, paymentMethod]);
@@ -85,10 +86,21 @@ export const CartDrawer: React.FC = () => {
     (sum, item) => sum + (item.product.sale_price ?? item.product.price) * item.quantity,
     0
   );
-  const threshold = settings.free_shipping_threshold || 60;
-  const remainingForFree = Math.max(0, threshold - subtotal);
-  const progressPct = Math.min(100, Math.round((subtotal / threshold) * 100));
-  const shippingCost = cart.length === 0 ? 0 : subtotal >= threshold ? 0 : settings.shipping_cost;
+  const baseShipping = Math.max(0, Number(settings.shipping_cost) || 0);
+  const freeShippingEnabled = Boolean(settings.free_shipping_enabled);
+  const threshold = Math.max(0, Number(settings.free_shipping_threshold) || 0);
+  const qualifiesForFreeShipping =
+    freeShippingEnabled && (threshold === 0 || subtotal >= threshold);
+  const remainingForFree =
+    freeShippingEnabled && threshold > 0 ? Math.max(0, threshold - subtotal) : 0;
+  const progressPct =
+    freeShippingEnabled && threshold > 0
+      ? Math.min(100, Math.round((subtotal / threshold) * 100))
+      : freeShippingEnabled
+      ? 100
+      : 0;
+  const shippingCost =
+    cart.length === 0 ? 0 : qualifiesForFreeShipping ? 0 : baseShipping;
 
   const selectedMethod =
     activePaymentMethods.find((m) => m.id === paymentMethod) || activePaymentMethods[0];
@@ -118,6 +130,13 @@ export const CartDrawer: React.FC = () => {
       return;
     }
 
+    if (!selectedMethod) {
+      setErrorMsg(
+        'Aún no hay métodos de pago disponibles. El administrador debe agregarlos desde el Panel Admin.'
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const result = await placeOrder({
@@ -126,7 +145,7 @@ export const CartDrawer: React.FC = () => {
         customerPhone: customerPhone.trim(),
         customerAddress: customerAddress.trim(),
         customerNotes: customerNotes.trim(),
-        paymentMethod: selectedMethod?.id || 'pago_movil',
+        paymentMethod: selectedMethod.id,
         paymentReference: paymentReference.trim(),
       });
       setConfirmed(result);
@@ -178,12 +197,16 @@ export const CartDrawer: React.FC = () => {
           </button>
         </div>
 
-        {/* Free Shipping Progress Bar */}
-        {!confirmed && (
+        {/* Free Shipping Progress Bar (solo si está activado desde el Panel Admin) */}
+        {!confirmed && freeShippingEnabled && (
           <div className="px-5 py-3 bg-[#F3EDE2] border-b border-[#18181B]/10">
             <div className="flex items-center gap-2 text-xs text-[#18181B]">
               <Truck className="w-4 h-4 text-[#9A7B36] shrink-0" />
-              {remainingForFree === 0 && cart.length > 0 ? (
+              {threshold === 0 ? (
+                <span className="font-medium">
+                  Promoción activa: <strong>envío gratis</strong> en todos tus pedidos.
+                </span>
+              ) : remainingForFree === 0 && cart.length > 0 ? (
                 <span className="font-medium">
                   ¡Felicidades! Has desbloqueado <strong>envío gratis</strong>.
                 </span>
@@ -197,12 +220,14 @@ export const CartDrawer: React.FC = () => {
                 </span>
               )}
             </div>
-            <div className="mt-2 h-1.5 w-full bg-[#18181B]/10 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-[#9A7B36] transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
+            {threshold > 0 && (
+              <div className="mt-2 h-1.5 w-full bg-[#18181B]/10 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-[#9A7B36] transition-all duration-300"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -469,50 +494,80 @@ export const CartDrawer: React.FC = () => {
                   />
                 </div>
 
-                {/* Diverse Payment Methods Selector */}
+                {/* Admin-Configured Payment Methods Selector */}
                 <div className="pt-2 space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-[#18181B]">
                     <CreditCard className="w-4 h-4 text-[#9A7B36]" />
                     <span>Método de Pago *</span>
                   </div>
-                  <div className="space-y-1.5">
-                    {activePaymentMethods.map((method) => {
-                      const active = method.id === paymentMethod;
-                      return (
-                        <label
-                          key={method.id}
-                          className={`block p-2.5 rounded-md border text-xs cursor-pointer transition-colors ${
-                            active
-                              ? 'border-[#18181B] bg-white shadow-xs'
-                              : 'border-[#18181B]/15 bg-white/60 hover:bg-white'
-                          }`}
+                  {activePaymentMethods.length === 0 ? (
+                    <div className="p-3 rounded-md border border-amber-300 bg-amber-50 text-xs text-amber-900 space-y-1">
+                      <p className="font-semibold">
+                        No hay métodos de pago activos en este momento.
+                      </p>
+                      <p>
+                        El administrador debe agregar al menos un método de pago desde el{' '}
+                        <Link
+                          to="/admin"
+                          onClick={resetAndClose}
+                          className="underline font-semibold"
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <input
-                                type="radio"
-                                name="paymentMethod"
-                                checked={active}
-                                onChange={() => setPaymentMethod(method.id)}
-                                className="accent-[#18181B]"
-                              />
-                              <span className="font-semibold text-[#18181B]">{method.name}</span>
+                          Panel Admin
+                        </Link>{' '}
+                        para habilitar el pago.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {activePaymentMethods.map((method) => {
+                        const active = method.id === paymentMethod;
+                        const modeLabel =
+                          method.currency_mode === 'USDT_BINANCE'
+                            ? 'Binance USDT'
+                            : method.currency_mode === 'USD'
+                            ? 'Divisas USD'
+                            : 'Bs. BCV';
+                        return (
+                          <label
+                            key={method.id}
+                            className={`block p-2.5 rounded-md border text-xs cursor-pointer transition-colors ${
+                              active
+                                ? 'border-[#18181B] bg-white shadow-xs'
+                                : 'border-[#18181B]/15 bg-white/60 hover:bg-white'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="radio"
+                                  name="paymentMethod"
+                                  checked={active}
+                                  onChange={() => setPaymentMethod(method.id)}
+                                  className="accent-[#18181B]"
+                                />
+                                <span className="font-semibold text-[#18181B]">{method.name}</span>
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[10px] font-mono text-[#18181B]/55">
+                                  {modeLabel}
+                                </span>
+                                {method.apply_igtf && settings.enable_igtf && (
+                                  <span className="text-[10px] font-mono text-[#9A7B36]">
+                                    +{settings.igtf_percent}% IGTF
+                                  </span>
+                                )}
+                              </div>
                             </div>
-                            {method.apply_igtf && settings.enable_igtf && (
-                              <span className="text-[10px] font-mono text-[#9A7B36]">
-                                +{settings.igtf_percent}% IGTF
-                              </span>
+                            {active && method.details && (
+                              <p className="mt-1.5 pl-5 text-[11px] text-[#18181B]/70 leading-snug">
+                                {method.details}
+                              </p>
                             )}
-                          </div>
-                          {active && (
-                            <p className="mt-1.5 pl-5 text-[11px] text-[#18181B]/70 leading-snug">
-                              {method.details}
-                            </p>
-                          )}
-                        </label>
-                      );
-                    })}
-                  </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 <div>
@@ -594,7 +649,7 @@ export const CartDrawer: React.FC = () => {
             <button
               type="submit"
               form="checkout-form"
-              disabled={submitting}
+              disabled={submitting || activePaymentMethods.length === 0}
               className="w-full py-3 px-4 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] disabled:opacity-50 transition-colors cursor-pointer"
             >
               {submitting ? 'Emitiendo Factura y Pedido...' : 'Confirmar, Facturar y Enviar por WhatsApp'}

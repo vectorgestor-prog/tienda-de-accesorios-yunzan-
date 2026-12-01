@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -30,6 +30,8 @@ import {
   Category,
   InvoiceStatus,
   OrderStatus,
+  PaymentCurrencyMode,
+  PaymentMethodConfig,
   Product,
   StoreSettings,
 } from '../types';
@@ -152,6 +154,24 @@ export const AdminPage: React.FC = () => {
   // Settings Form
   const [cfgForm, setCfgForm] = useState<StoreSettings>(settings);
   const [cfgSaved, setCfgSaved] = useState('');
+  const [newPayment, setNewPayment] = useState<{
+    name: string;
+    currency_mode: PaymentCurrencyMode;
+    details: string;
+    apply_igtf: boolean;
+    active: boolean;
+  }>({
+    name: '',
+    currency_mode: 'VES_BCV',
+    details: '',
+    apply_igtf: false,
+    active: true,
+  });
+  const [pmError, setPmError] = useState('');
+
+  useEffect(() => {
+    setCfgForm(settings);
+  }, [settings]);
 
   const isLocalSetupMode = !isSupabaseReady && !hasLocalAdminClaimed;
 
@@ -1473,8 +1493,17 @@ export const AdminPage: React.FC = () => {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await saveSettings(cfgForm);
-            setCfgSaved('Configuración guardada y aplicada en toda la tienda.');
+            setCfgSaved('');
+            try {
+              await saveSettings(cfgForm);
+              setCfgSaved('Configuración guardada y aplicada en toda la tienda.');
+            } catch (err) {
+              setCfgSaved(
+                err instanceof Error
+                  ? `Error: ${err.message}`
+                  : 'No se pudo guardar la configuración.'
+              );
+            }
           }}
           className="bg-white border border-[#18181B]/10 rounded-lg p-6 sm:p-8 space-y-6 max-w-4xl"
         >
@@ -1561,6 +1590,7 @@ export const AdminPage: React.FC = () => {
               </label>
               <input
                 type="number"
+                min={0}
                 step="0.5"
                 value={cfgForm.shipping_cost}
                 onChange={(e) =>
@@ -1570,19 +1600,48 @@ export const AdminPage: React.FC = () => {
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                Umbral envío gratis ({cfgForm.currency_symbol})
+            <div className="sm:col-span-2 p-4 rounded-lg border border-[#18181B]/15 bg-[#FAF7F2] space-y-3">
+              <label className="flex items-center gap-2.5 text-sm font-medium text-[#18181B] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(cfgForm.free_shipping_enabled)}
+                  onChange={(e) =>
+                    setCfgForm({ ...cfgForm, free_shipping_enabled: e.target.checked })
+                  }
+                  className="accent-[#18181B]"
+                />
+                <span>Habilitar promoción de envío gratis en el carrito</span>
               </label>
-              <input
-                type="number"
-                step="1"
-                value={cfgForm.free_shipping_threshold}
-                onChange={(e) =>
-                  setCfgForm({ ...cfgForm, free_shipping_threshold: Number(e.target.value) })
-                }
-                className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
-              />
+
+              {cfgForm.free_shipping_enabled ? (
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    Monto mínimo para envío gratis ({cfgForm.currency_symbol})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    value={cfgForm.free_shipping_threshold}
+                    onChange={(e) =>
+                      setCfgForm({
+                        ...cfgForm,
+                        free_shipping_threshold: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    className="w-full sm:w-64 px-3 py-2 text-sm font-mono bg-white border border-[#18181B]/15 rounded-md"
+                  />
+                  <p className="text-[11px] text-[#18181B]/60 mt-1">
+                    Deja en 0 para aplicar envío gratis en todos los pedidos, o indica un monto
+                    mínimo de compra.
+                  </p>
+                </div>
+              ) : (
+                <p className="text-xs text-[#18181B]/60">
+                  Desactivado por defecto: el carrito cobrará el costo de envío configurado arriba y
+                  no mostrará promoción de envío gratis.
+                </p>
+              )}
             </div>
           </div>
 
@@ -1784,59 +1843,269 @@ export const AdminPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Diverse Payment Methods Configurator */}
-          <div className="pt-5 border-t border-[#18181B]/10 space-y-3">
-            <h3 className="font-serif text-lg font-semibold">
-              Métodos de Pago Aceptados en Checkout
-            </h3>
-            <div className="space-y-3">
-              {cfgForm.payment_methods.map((pm, idx) => (
-                <div
-                  key={pm.id}
-                  className="p-3.5 rounded-lg border border-[#18181B]/15 bg-[#FAF7F2] space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="flex items-center gap-2 text-xs font-semibold text-[#18181B] cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={pm.active}
-                        onChange={(e) => {
-                          const next = [...cfgForm.payment_methods];
-                          next[idx] = { ...pm, active: e.target.checked };
-                          setCfgForm({ ...cfgForm, payment_methods: next });
-                        }}
-                      />
-                      <span>{pm.name}</span>
-                    </label>
+          {/* Manual Payment Methods Configurator */}
+          <div className="pt-5 border-t border-[#18181B]/10 space-y-4">
+            <div>
+              <h3 className="font-serif text-lg font-semibold">
+                Métodos de Pago Manuales (Checkout)
+              </h3>
+              <p className="text-xs text-[#18181B]/65 mt-0.5">
+                Agrega manualmente los métodos de pago disponibles en tu tienda para que el cliente
+                pueda elegirlos al realizar su pedido.
+              </p>
+            </div>
 
-                    <label className="flex items-center gap-1.5 text-[11px] text-[#18181B]/70 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={pm.apply_igtf}
-                        onChange={(e) => {
-                          const next = [...cfgForm.payment_methods];
-                          next[idx] = { ...pm, apply_igtf: e.target.checked };
-                          setCfgForm({ ...cfgForm, payment_methods: next });
-                        }}
-                      />
-                      Aplica IGTF
-                    </label>
-                  </div>
+            {/* Formulario para agregar nuevo método de pago */}
+            <div className="p-4 rounded-lg border border-[#C9A962]/45 bg-[#FAF7F2] space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A7B36]">
+                Agregar nuevo método de pago
+              </p>
 
+              {pmError && (
+                <p className="text-xs text-[#B91C1C] bg-red-50 border border-red-200 rounded p-2">
+                  {pmError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    Nombre del método *
+                  </label>
                   <input
                     type="text"
-                    value={pm.details}
+                    value={newPayment.name}
                     onChange={(e) => {
-                      const next = [...cfgForm.payment_methods];
-                      next[idx] = { ...pm, details: e.target.value };
-                      setCfgForm({ ...cfgForm, payment_methods: next });
+                      setPmError('');
+                      setNewPayment({ ...newPayment, name: e.target.value });
                     }}
-                    placeholder="Datos bancarios, correo Zelle, Pay ID Binance o instrucciones..."
-                    className="w-full px-3 py-1.5 text-xs bg-white border border-[#18181B]/15 rounded"
+                    placeholder="Ej. Pago Móvil Banesco, Zelle, Binance Pay USDT..."
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
                   />
                 </div>
-              ))}
+
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    Moneda / Tasa de referencia
+                  </label>
+                  <select
+                    value={newPayment.currency_mode}
+                    onChange={(e) =>
+                      setNewPayment({
+                        ...newPayment,
+                        currency_mode: e.target.value as PaymentCurrencyMode,
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
+                  >
+                    <option value="VES_BCV">Bolívares (Tasa Oficial BCV)</option>
+                    <option value="USDT_BINANCE">Binance Pay / USDT</option>
+                    <option value="USD">Divisas (USD / Zelle / Efectivo)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  Datos o instrucciones para el cliente
+                </label>
+                <input
+                  type="text"
+                  value={newPayment.details}
+                  onChange={(e) => setNewPayment({ ...newPayment, details: e.target.value })}
+                  placeholder="Ej. Banco 0134 · Tlf: 0424-5088648 · RIF: J-50482910-3 / Correo Zelle / Pay ID..."
+                  className="w-full px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-5 text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newPayment.active}
+                      onChange={(e) =>
+                        setNewPayment({ ...newPayment, active: e.target.checked })
+                      }
+                      className="accent-[#18181B]"
+                    />
+                    <span>Activo en el carrito</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newPayment.apply_igtf}
+                      onChange={(e) =>
+                        setNewPayment({ ...newPayment, apply_igtf: e.target.checked })
+                      }
+                      className="accent-[#18181B]"
+                    />
+                    <span>Aplica IGTF ({cfgForm.igtf_percent}%)</span>
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setPmError('');
+                    setCfgSaved('');
+                    const trimmedName = newPayment.name.trim();
+                    if (!trimmedName) {
+                      setPmError('Escribe el nombre del método de pago antes de agregarlo.');
+                      return;
+                    }
+                    const created: PaymentMethodConfig = {
+                      id: `pm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      name: trimmedName,
+                      currency_mode: newPayment.currency_mode,
+                      details: newPayment.details.trim(),
+                      apply_igtf: newPayment.apply_igtf,
+                      active: newPayment.active,
+                    };
+                    const nextSettings: StoreSettings = {
+                      ...cfgForm,
+                      payment_methods: [...cfgForm.payment_methods, created],
+                    };
+                    setCfgForm(nextSettings);
+                    setNewPayment({
+                      name: '',
+                      currency_mode: 'VES_BCV',
+                      details: '',
+                      apply_igtf: false,
+                      active: true,
+                    });
+                    try {
+                      await saveSettings(nextSettings);
+                      setCfgSaved(`Método "${created.name}" agregado y publicado en el carrito.`);
+                    } catch (err) {
+                      setPmError(
+                        err instanceof Error
+                          ? err.message
+                          : 'No se pudo guardar el método de pago.'
+                      );
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Agregar Método de Pago
+                </button>
+              </div>
             </div>
+
+            {/* Lista de métodos agregados */}
+            {cfgForm.payment_methods.length === 0 ? (
+              <div className="p-4 rounded-lg border border-dashed border-[#18181B]/20 text-center text-xs text-[#18181B]/60">
+                Aún no has agregado métodos de pago. Crea el primero arriba para que los clientes
+                puedan seleccionarlo en el carrito.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {cfgForm.payment_methods.map((pm, idx) => (
+                  <div
+                    key={pm.id}
+                    className="p-3.5 rounded-lg border border-[#18181B]/15 bg-[#FAF7F2] space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={pm.active}
+                          aria-label={`Activar ${pm.name}`}
+                          onChange={(e) => {
+                            const next = [...cfgForm.payment_methods];
+                            next[idx] = { ...pm, active: e.target.checked };
+                            setCfgForm({ ...cfgForm, payment_methods: next });
+                          }}
+                          className="accent-[#18181B]"
+                        />
+                        <input
+                          type="text"
+                          value={pm.name}
+                          onChange={(e) => {
+                            const next = [...cfgForm.payment_methods];
+                            next[idx] = { ...pm, name: e.target.value };
+                            setCfgForm({ ...cfgForm, payment_methods: next });
+                          }}
+                          placeholder="Nombre del método"
+                          className="flex-1 min-w-[180px] px-2.5 py-1 text-xs font-semibold bg-white border border-[#18181B]/15 rounded"
+                        />
+                        <select
+                          value={pm.currency_mode}
+                          onChange={(e) => {
+                            const next = [...cfgForm.payment_methods];
+                            next[idx] = {
+                              ...pm,
+                              currency_mode: e.target.value as PaymentCurrencyMode,
+                            };
+                            setCfgForm({ ...cfgForm, payment_methods: next });
+                          }}
+                          className="px-2 py-1 text-[11px] bg-white border border-[#18181B]/15 rounded"
+                        >
+                          <option value="VES_BCV">Bs. BCV</option>
+                          <option value="USDT_BINANCE">Binance USDT</option>
+                          <option value="USD">Divisas USD</option>
+                        </select>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        <label className="flex items-center gap-1.5 text-[11px] text-[#18181B]/70 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={pm.apply_igtf}
+                            onChange={(e) => {
+                              const next = [...cfgForm.payment_methods];
+                              next[idx] = { ...pm, apply_igtf: e.target.checked };
+                              setCfgForm({ ...cfgForm, payment_methods: next });
+                            }}
+                          />
+                          Aplica IGTF
+                        </label>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextMethods = cfgForm.payment_methods.filter(
+                              (item) => item.id !== pm.id
+                            );
+                            const nextSettings: StoreSettings = {
+                              ...cfgForm,
+                              payment_methods: nextMethods,
+                            };
+                            setCfgForm(nextSettings);
+                            try {
+                              await saveSettings(nextSettings);
+                              setCfgSaved(`Método "${pm.name}" eliminado.`);
+                            } catch (err) {
+                              setPmError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'No se pudo eliminar el método de pago.'
+                              );
+                            }
+                          }}
+                          aria-label={`Eliminar ${pm.name}`}
+                          className="p-1.5 rounded border border-[#18181B]/15 text-[#B91C1C] hover:bg-red-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={pm.details}
+                      onChange={(e) => {
+                        const next = [...cfgForm.payment_methods];
+                        next[idx] = { ...pm, details: e.target.value };
+                        setCfgForm({ ...cfgForm, payment_methods: next });
+                      }}
+                      placeholder="Datos bancarios, correo Zelle, Pay ID Binance o instrucciones..."
+                      className="w-full px-3 py-1.5 text-xs bg-white border border-[#18181B]/15 rounded"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {cfgSaved && <p className="text-xs font-medium text-emerald-700">{cfgSaved}</p>}
