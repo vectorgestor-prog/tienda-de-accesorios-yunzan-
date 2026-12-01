@@ -47,6 +47,7 @@ Tienda online estática, responsive (mobile-first), instalable como PWA y lista 
 ├── .env.example
 ├── index.html
 ├── package.json
+├── package-lock.json          # Versiones exactas para builds reproducibles (npm ci)
 └── vite.config.ts
 ```
 
@@ -56,8 +57,8 @@ Tienda online estática, responsive (mobile-first), instalable como PWA y lista 
 
 1. Crea una cuenta y un nuevo proyecto en [Supabase](https://supabase.com).
 2. Ve a **SQL Editor** → **New Query**, pega el contenido completo de `supabase/schema.sql` y haz clic en **Run**.
-   - Esto crea todas las tablas (`profiles`, `store_settings`, `categories`, `banners`, `products`, `crm_customers`, `orders`, `reviews`).
-   - Crea las funciones RPC seguras `place_store_order` (genera códigos secuenciales `YZ-00123`) y `track_store_order` (permite rastrear un pedido sin exponer datos privados de otros clientes).
+   - Esto crea todas las tablas (`profiles`, `store_settings`, `categories`, `banners`, `products`, `crm_customers`, `orders`, `completed_transactions`, `reviews`).
+   - Crea las funciones RPC seguras `place_store_order` (genera códigos secuenciales `YZ-00123` con código de socio `smith solutions` y origen `Web Oficial`), `track_store_order` y el trigger automático que registra cada pedido marcado como `Entregado` en `completed_transactions`.
    - Configura **Row Level Security (RLS)** para que **solo el rol `admin`** pueda modificar productos, banners, categorías, pedidos, aprobación KYC y configuración de tienda.
    - Crea los buckets de Storage `product-images` (lectura pública) y `kyc-docs` (privado: solo el cliente dueño y el administrador acceden mediante URLs firmadas).
 3. Copia tus credenciales públicas en **Project Settings → API**:
@@ -110,6 +111,7 @@ where lower(email) = 'vectorgestor@gmail.com';
    - `VITE_GOOGLE_MAPS_API_KEY`
 3. Ve a **Settings → Pages → Build and deployment → Source** y selecciona **GitHub Actions**.
 4. Cada `push` a `main` ejecutará `.github/workflows/deploy.yml`, configurará `VITE_BASE_PATH` automáticamente y publicará tu tienda en `https://TU-USUARIO.github.io/adornos-elegantes-yunzan/`.
+5. **Despliegue manual alternativo:** también puedes compilar y publicar manualmente ejecutando `npm run deploy` (usa `gh-pages -d dist`).
 
 ---
 

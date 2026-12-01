@@ -21,7 +21,7 @@ export default defineConfig(() => {
           name: 'Adornos Elegantes Yunzan',
           short_name: 'Yunzan',
           description:
-            'Tienda elegante de adornos, jarrones, espejos, velas y accesorios con pedidos vía WhatsApp.',
+            'Tienda elegante especializada en pelucas, extensiones y accesorios para el cabello con pedidos vía WhatsApp.',
           theme_color: '#18181B',
           background_color: '#FAF7F2',
           display: 'standalone',
