@@ -77,6 +77,8 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
+const SAFE_IMAGE_DATA_URL_RE = /^data:image\/(?:webp|png|jpe?g|gif);base64,[a-z0-9+/=]+$/i;
+
 export function sanitizeUrl(url: string): string {
   if (!url) return '';
   const trimmed = url.trim();
@@ -85,9 +87,15 @@ export function sanitizeUrl(url: string): string {
     trimmed.startsWith('http://') ||
     trimmed.startsWith('./') ||
     trimmed.startsWith('/') ||
-    trimmed.startsWith('data:image/')
+    SAFE_IMAGE_DATA_URL_RE.test(trimmed)
   ) {
     return trimmed;
   }
   return '';
+}
+
+export function sanitizeCsvCell(val: string | number | null | undefined): string {
+  const raw = String(val ?? '');
+  const formulaSafe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${formulaSafe.replace(/"/g, '""')}"`;
 }

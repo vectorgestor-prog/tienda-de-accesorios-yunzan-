@@ -138,12 +138,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [products, setProducts] = useState<Product[]>(() => readStorage(STORAGE_KEYS.PRODUCTS, SEED_PRODUCTS));
   const [categories, setCategories] = useState<Category[]>(() => readStorage(STORAGE_KEYS.CATEGORIES, SEED_CATEGORIES));
   const [banners, setBanners] = useState<Banner[]>(() => readStorage(STORAGE_KEYS.BANNERS, SEED_BANNERS));
-  const [orders, setOrders] = useState<Order[]>(() => readStorage(STORAGE_KEYS.ORDERS, SEED_ORDERS));
+  const [orders, setOrders] = useState<Order[]>(() =>
+    isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.ORDERS, SEED_ORDERS)
+  );
   const [transactions, setTransactions] = useState<CompletedTransaction[]>(() =>
-    readStorage(STORAGE_KEYS.TRANSACTIONS, SEED_TRANSACTIONS)
+    isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.TRANSACTIONS, SEED_TRANSACTIONS)
   );
   const [crmCustomers, setCrmCustomers] = useState<CRMCustomer[]>(() =>
-    readStorage(STORAGE_KEYS.CRM, SEED_CRM_CUSTOMERS)
+    isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.CRM, SEED_CRM_CUSTOMERS)
   );
   const [reviews, setReviews] = useState<Review[]>(SEED_REVIEWS);
   const [settings, setSettings] = useState<StoreSettings>(() => readStorage(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS));
@@ -597,20 +599,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const loginDemoSession = useCallback((role: 'admin' | 'customer') => {
-    const session: AuthSession =
-      role === 'admin'
-        ? {
-            userId: 'demo-admin-1',
-            email: 'vectorgestor@gmail.com',
-            fullName: 'Administrador Yunzan',
-            role: 'admin',
-          }
-        : {
-            userId: 'demo-client-1',
-            email: 'valentina.mendoza@ejemplo.com',
-            fullName: 'Valentina Mendoza',
-            role: 'customer',
-          };
+    if (isSupabaseConfigured || role === 'admin') {
+      return;
+    }
+    const session: AuthSession = {
+      userId: 'demo-client-1',
+      email: 'cliente.demo@ejemplo.com',
+      fullName: 'Cliente Demo',
+      role: 'customer',
+    };
     setAuthSession(session);
     writeStorage(STORAGE_KEYS.DEMO_AUTH, session);
   }, []);
@@ -792,15 +789,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const saveSettings = useCallback(
     async (next: StoreSettings) => {
+      const sanitized: StoreSettings = {
+        ...next,
+        store_lat: Math.min(90, Math.max(-90, Number(next.store_lat) || 10.4959)),
+        store_lng: Math.min(180, Math.max(-180, Number(next.store_lng) || -66.8781)),
+      };
       if (supabase) {
         const { error } = await supabase
           .from('store_settings')
-          .upsert({ id: 1, ...next, updated_at: new Date().toISOString() });
+          .upsert({ id: 1, ...sanitized, updated_at: new Date().toISOString() });
         if (error) throw new Error(error.message);
         await refreshData();
         return;
       }
-      setSettings(next);
+      setSettings(sanitized);
     },
     [refreshData]
   );

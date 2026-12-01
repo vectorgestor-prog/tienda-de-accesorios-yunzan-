@@ -277,7 +277,7 @@ export const ClientPortalPage: React.FC = () => {
                 onClick={() => loginDemoSession('customer')}
                 className="w-full py-2.5 px-4 rounded-md border border-[#C9A962] bg-[#FAF7F2] text-[#18181B] text-xs font-semibold hover:bg-[#F3EDE2] transition-colors cursor-pointer"
               >
-                Entrar como Cliente Demo (Valentina Mendoza)
+                Entrar como Cliente Demo (Cuenta de Prueba)
               </button>
             </div>
           )}

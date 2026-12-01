@@ -28,6 +28,7 @@ import {
   buildCustomerWhatsAppUrl,
   formatBytes,
   formatMoney,
+  sanitizeCsvCell,
   sanitizeUrl,
 } from '../utils/formatters';
 import { uploadWebPImage } from '../utils/imageCompressor';
@@ -57,7 +58,6 @@ export const AdminPage: React.FC = () => {
     hasLocalAdminClaimed,
     claimLocalAdmin,
     loginWithEmail,
-    loginDemoSession,
     logout,
     products,
     categories,
@@ -78,7 +78,7 @@ export const AdminPage: React.FC = () => {
   } = useStore();
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
-  const [loginEmail, setLoginEmail] = useState('vectorgestor@gmail.com');
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
@@ -186,6 +186,7 @@ export const AdminPage: React.FC = () => {
               <input
                 type="email"
                 required
+                placeholder="admin@tu-tienda.com"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md"
@@ -199,6 +200,7 @@ export const AdminPage: React.FC = () => {
               <input
                 type="password"
                 required
+                minLength={6}
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md"
@@ -207,8 +209,8 @@ export const AdminPage: React.FC = () => {
 
             {isLocalSetupMode && (
               <p className="p-3 rounded bg-[#FAF7F2] border border-[#C9A962]/50 text-xs text-[#18181B]/80">
-                Configuración inicial de Vista Previa Local: define tu contraseña de administrador
-                para <strong>vectorgestor@gmail.com</strong> (se guarda cifrada en este navegador).
+                Configuración inicial de Vista Previa Local: define tu correo y contraseña de
+                administrador para este navegador (se almacena con hash SHA-256).
               </p>
             )}
 
@@ -226,22 +228,6 @@ export const AdminPage: React.FC = () => {
                 : 'Ingresar al Panel Admin'}
             </button>
           </form>
-
-          {!isSupabaseReady && (
-            <div className="pt-4 border-t border-[#18181B]/10 space-y-2.5">
-              <p className="text-xs text-[#18181B]/65">
-                Entorno en <strong>Vista Previa Local</strong> (sin variables Supabase conectadas).
-                También puedes entrar directamente para probar todas las funciones:
-              </p>
-              <button
-                type="button"
-                onClick={() => loginDemoSession('admin')}
-                className="w-full py-2.5 px-4 rounded-md border border-[#C9A962] bg-[#FAF7F2] text-[#18181B] text-xs font-semibold hover:bg-[#F3EDE2] cursor-pointer"
-              >
-                Acceso Rápido Vista Previa Local
-              </button>
-            </div>
-          )}
         </div>
       </div>
     );
@@ -390,7 +376,6 @@ export const AdminPage: React.FC = () => {
   const completedRevenue = transactions.reduce((sum, t) => sum + t.total, 0);
 
   const exportTransactionsCsv = () => {
-    const csvCell = (val: string | number) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     const headers = [
       'Referencia Transaccion',
       'Codigo Pedido',
@@ -405,19 +390,22 @@ export const AdminPage: React.FC = () => {
       'Fecha Completado',
     ];
     const rows = filteredTransactions.map((t) => [
-      csvCell(t.transaction_ref),
-      csvCell(t.order_code),
-      csvCell(t.partner_code),
-      csvCell(t.order_source),
-      csvCell(t.customer_name),
-      csvCell(t.customer_phone),
-      csvCell(t.items.map((i) => `${i.quantity}x ${i.name}`).join(' | ')),
-      csvCell(t.subtotal.toFixed(2)),
-      csvCell(t.shipping_cost.toFixed(2)),
-      csvCell(t.total.toFixed(2)),
-      csvCell(t.completed_at),
+      sanitizeCsvCell(t.transaction_ref),
+      sanitizeCsvCell(t.order_code),
+      sanitizeCsvCell(t.partner_code),
+      sanitizeCsvCell(t.order_source),
+      sanitizeCsvCell(t.customer_name),
+      sanitizeCsvCell(t.customer_phone),
+      sanitizeCsvCell(t.items.map((i) => `${i.quantity}x ${i.name}`).join(' | ')),
+      sanitizeCsvCell(t.subtotal.toFixed(2)),
+      sanitizeCsvCell(t.shipping_cost.toFixed(2)),
+      sanitizeCsvCell(t.total.toFixed(2)),
+      sanitizeCsvCell(t.completed_at),
     ]);
-    const csvContent = [headers.map(csvCell).join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const csvContent = [
+      headers.map(sanitizeCsvCell).join(','),
+      ...rows.map((r) => r.join(',')),
+    ].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

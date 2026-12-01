@@ -313,14 +313,19 @@ begin
 
   for v_item in select * from jsonb_array_elements(p_items)
   loop
-    v_qty := greatest(1, (v_item->>'quantity')::integer);
+    v_qty := greatest(1, least(100, (v_item->>'quantity')::integer));
     select id, name, price, sale_price, stock, images
       into v_prod
       from public.products
-      where id = (v_item->>'product_id')::uuid and active = true;
+      where id = (v_item->>'product_id')::uuid and active = true
+      for update;
 
     if not found then
       raise exception 'Producto no disponible';
+    end if;
+
+    if v_prod.stock < v_qty then
+      raise exception 'Stock insuficiente para %', v_prod.name;
     end if;
 
     v_unit_price := coalesce(v_prod.sale_price, v_prod.price);
@@ -385,7 +390,7 @@ declare
   v_order record;
 begin
   select order_code, partner_code, order_source, status, subtotal, shipping_cost, total, items, created_at, updated_at,
-         split_part(customer_name, ' ', 1) as first_name
+         left(split_part(customer_name, ' ', 1), 1) || '***' as masked_first_name
     into v_order
     from public.orders
     where upper(order_code) = upper(trim(p_order_code));
@@ -403,7 +408,7 @@ begin
     'shipping_cost', v_order.shipping_cost,
     'total', v_order.total,
     'items', v_order.items,
-    'customer_first_name', v_order.first_name,
+    'customer_first_name', v_order.masked_first_name,
     'created_at', v_order.created_at,
     'updated_at', v_order.updated_at
   );
@@ -516,15 +521,10 @@ create policy "Solo admin elimina pedidos"
   on public.orders for delete
   using (public.is_admin());
 
--- Completed Transactions (cliente ve sus transacciones completadas, admin ve todas)
+-- Completed Transactions (historial inmutable: lectura para cliente dueño o admin; escritura solo vía trigger SECURITY DEFINER)
 create policy "Cliente ve sus transacciones o admin ve todas"
   on public.completed_transactions for select
   using (auth.uid() = customer_user_id or public.is_admin());
-
-create policy "Solo admin gestiona transacciones completadas"
-  on public.completed_transactions for all
-  using (public.is_admin())
-  with check (public.is_admin());
 
 -- Reviews
 create policy "Lectura pública de reseñas"
@@ -543,9 +543,18 @@ insert into storage.buckets (id, name, public)
 values ('product-images', 'product-images', true)
 on conflict (id) do nothing;
 
-insert into storage.buckets (id, name, public)
-values ('kyc-docs', 'kyc-docs', false)
-on conflict (id) do nothing;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'kyc-docs',
+  'kyc-docs',
+  false,
+  2097152,
+  array['image/webp', 'image/jpeg', 'image/png']
+)
+on conflict (id) do update
+  set public = false,
+      file_size_limit = 2097152,
+      allowed_mime_types = array['image/webp', 'image/jpeg', 'image/png'];
 
 -- Product images: lectura pública, escritura solo admin
 create policy "Lectura pública imágenes de productos"
