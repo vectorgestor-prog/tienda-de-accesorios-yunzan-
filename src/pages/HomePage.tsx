@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Crown,
@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Scissors,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Star,
 } from 'lucide-react';
@@ -15,10 +16,9 @@ import { HeroBanner } from '../components/HeroBanner';
 import { ProductCard } from '../components/ProductCard';
 import { StoreLocationMap } from '../components/StoreLocationMap';
 import { useStore } from '../context/StoreContext';
-import { Product } from '../types';
+import { Product, SortMode } from '../types';
 
 type CollectionTab = 'todos' | 'mas-vendidos' | 'nuevos';
-type SortMode = 'recientes' | 'relevancia' | 'menor-precio' | 'mayor-precio' | 'mas-vendidos';
 
 const CATEGORY_ICON_MAP: Record<string, React.ReactNode> = {
   Crown: <Crown className="w-4 h-4" />,
@@ -38,11 +38,17 @@ export const HomePage: React.FC = () => {
     rates,
     addToCart,
     setSelectedProduct,
+    savedOptions,
+    setSidebarOpen,
+    toggleSavedProduct,
   } = useStore();
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>(
+    () => savedOptions.defaultCategory || 'all'
+  );
   const [collectionTab, setCollectionTab] = useState<CollectionTab>('todos');
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<SortMode>('recientes');
+  const [sortBy, setSortBy] = useState<SortMode>(() => savedOptions.defaultSort || 'recientes');
+  const prevDefaultCategoryRef = useRef(savedOptions.defaultCategory);
 
   const activeCategories = useMemo(
     () =>
@@ -51,6 +57,36 @@ export const HomePage: React.FC = () => {
         .slice()
         .sort((a, b) => a.sort_order - b.sort_order),
     [categories]
+  );
+
+  // Sincronizar categoría al guardar/restablecer opciones o si la categoría actual deja de estar activa
+  useEffect(() => {
+    const preferred = savedOptions.defaultCategory || 'all';
+    if (prevDefaultCategoryRef.current !== preferred) {
+      prevDefaultCategoryRef.current = preferred;
+      if (preferred === 'all' || activeCategories.some((c) => c.slug === preferred)) {
+        setSelectedCategory(preferred);
+      } else {
+        setSelectedCategory('all');
+      }
+      return;
+    }
+
+    setSelectedCategory((current) => {
+      if (current === 'all' || activeCategories.some((c) => c.slug === current)) {
+        return current;
+      }
+      return 'all';
+    });
+  }, [savedOptions.defaultCategory, activeCategories]);
+
+  useEffect(() => {
+    setSortBy(savedOptions.defaultSort || 'recientes');
+  }, [savedOptions.defaultSort]);
+
+  const savedSet = useMemo(
+    () => new Set(savedOptions.savedProductIds),
+    [savedOptions.savedProductIds]
   );
 
   const categoryMap = useMemo(() => {
@@ -81,9 +117,14 @@ export const HomePage: React.FC = () => {
       sorted.sort((a, b) => b.sales_count - a.sales_count);
     } else if (collectionTab === 'nuevos' || sortBy === 'recientes') {
       sorted.sort((a, b) => {
-        const ta = a.created_at ? Date.parse(a.created_at) : 0;
-        const tb = b.created_at ? Date.parse(b.created_at) : 0;
-        return tb - ta;
+        const ca = a.created_at ? Date.parse(a.created_at) : 0;
+        const cb = b.created_at ? Date.parse(b.created_at) : 0;
+        const safeCa = Number.isFinite(ca) ? ca : 0;
+        const safeCb = Number.isFinite(cb) ? cb : 0;
+        if (safeCb !== safeCa) return safeCb - safeCa;
+        const ua = a.updated_at ? Date.parse(a.updated_at) : 0;
+        const ub = b.updated_at ? Date.parse(b.updated_at) : 0;
+        return (Number.isFinite(ub) ? ub : 0) - (Number.isFinite(ua) ? ua : 0);
       });
     } else {
       sorted.sort((a, b) => Number(b.featured) - Number(a.featured));
@@ -92,6 +133,7 @@ export const HomePage: React.FC = () => {
   }, [products, selectedCategory, collectionTab, searchQuery, sortBy, categoryMap]);
 
   const shouldGroupByCategory =
+    savedOptions.catalogView === 'grouped' &&
     selectedCategory === 'all' &&
     collectionTab === 'todos' &&
     !searchQuery.trim();
@@ -129,6 +171,11 @@ export const HomePage: React.FC = () => {
   }, [shouldGroupByCategory, activeCategories, filteredProducts]);
 
   const effectiveBcvRate = rates.bcv_rate || settings.bcv_rate;
+  const effectiveBinanceRate = rates.binance_usdt_rate || settings.binance_usdt_rate;
+  const isCompactGrid = savedOptions.gridDensity === 'compact';
+  const gridClassName = isCompactGrid
+    ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4'
+    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6';
 
   const handleBannerAction = (ctaLink: string) => {
     if (ctaLink === '#ofertas') {
@@ -238,9 +285,9 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Search & Sort Toolbar */}
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-12 gap-4 items-center bg-white border border-[#18181B]/10 rounded-lg p-4">
-          <div className="md:col-span-8 relative">
+        {/* Search, Sort & Options Sidebar Trigger Toolbar */}
+        <div className="mt-6 grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-center bg-white border border-[#18181B]/10 rounded-lg p-4">
+          <div className="md:col-span-6 relative">
             <Search className="w-4 h-4 text-[#18181B]/45 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
@@ -265,6 +312,17 @@ export const HomePage: React.FC = () => {
               <option value="menor-precio">Precio: menor a mayor</option>
               <option value="mayor-precio">Precio: mayor a menor</option>
             </select>
+          </div>
+
+          <div className="md:col-span-2">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md border border-[#18181B]/15 bg-[#FAF7F2] hover:bg-[#F3EDE2] text-xs font-semibold text-[#18181B] transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#9A7B36] shrink-0" />
+              <span>Opciones</span>
+            </button>
           </div>
         </div>
 
@@ -322,7 +380,7 @@ export const HomePage: React.FC = () => {
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+                <div className={gridClassName}>
                   {group.items.map((product) => (
                     <ProductCard
                       key={product.id}
@@ -330,6 +388,11 @@ export const HomePage: React.FC = () => {
                       categoryName={categoryMap.get(product.category_slug) || product.category_slug}
                       currencySymbol={settings.currency_symbol}
                       bcvRate={effectiveBcvRate}
+                      binanceRate={effectiveBinanceRate}
+                      displayCurrency={savedOptions.displayCurrency}
+                      compact={isCompactGrid}
+                      isSaved={savedSet.has(product.id)}
+                      onToggleSave={toggleSavedProduct}
                       onAddToCart={addToCart}
                       onSelectProduct={setSelectedProduct}
                     />
@@ -339,7 +402,7 @@ export const HomePage: React.FC = () => {
             ))}
           </div>
         ) : (
-          <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+          <div className={`mt-6 ${gridClassName}`}>
             {filteredProducts.map((product) => (
               <ProductCard
                 key={product.id}
@@ -347,6 +410,11 @@ export const HomePage: React.FC = () => {
                 categoryName={categoryMap.get(product.category_slug) || product.category_slug}
                 currencySymbol={settings.currency_symbol}
                 bcvRate={effectiveBcvRate}
+                binanceRate={effectiveBinanceRate}
+                displayCurrency={savedOptions.displayCurrency}
+                compact={isCompactGrid}
+                isSaved={savedSet.has(product.id)}
+                onToggleSave={toggleSavedProduct}
                 onAddToCart={addToCart}
                 onSelectProduct={setSelectedProduct}
               />

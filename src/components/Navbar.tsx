@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Menu, ShoppingBag, X } from 'lucide-react';
+import { Menu, ShoppingBag, SlidersHorizontal, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { sanitizeUrl } from '../utils/formatters';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const Navbar: React.FC = () => {
-  const { cart, setCartOpen, settings } = useStore();
+  const { cart, setCartOpen, settings, savedOptions, setSidebarOpen } = useStore();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
@@ -108,7 +108,25 @@ export const Navbar: React.FC = () => {
               {link.label}
             </Link>
           ))}
-          <div className="pt-2">
+          <div className="pt-2 space-y-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setSidebarOpen(true);
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-md border border-[#18181B]/15 bg-white text-sm font-medium text-[#18181B] hover:bg-[#F3EDE2] transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <SlidersHorizontal className="w-4 h-4 text-[#9A7B36]" />
+                <span>Opciones Guardadas</span>
+              </span>
+              {savedOptions.savedProductIds.length > 0 && (
+                <span className="text-xs font-mono tabular-nums text-[#9A7B36]">
+                  ({savedOptions.savedProductIds.length})
+                </span>
+              )}
+            </button>
             <PWAInstallButton
               variant="mobile-menu"
               onAction={() => setMobileOpen(false)}

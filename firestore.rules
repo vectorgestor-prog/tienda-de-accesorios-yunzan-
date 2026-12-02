@@ -32,9 +32,11 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerifiedUser() && (
-        request.auth.token.email == 'vectorgestor@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      return (isSignedIn() && request.auth.uid == 'mmdcYJHhLcYVzJ1RQOZsvv6fv0N2') || (
+        isVerifiedUser() && (
+          request.auth.token.email == 'vectorgestor@gmail.com' ||
+          exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        )
       );
     }
 
@@ -439,14 +441,14 @@ service cloud.firestore {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
       allow create: if isValidId(userId)
-        && isOwner(userId)
+        && (isOwner(userId) || (isAdmin() && request.auth.uid == userId))
         && isValidUser(incoming())
         && incoming().uid == request.auth.uid
         && incoming().role == 'customer'
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(userId)
-        && isVerifiedUser()
+        && (isVerifiedUser() || isAdmin())
         && isValidUser(incoming())
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
@@ -674,7 +676,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidId(crmId)
-        && isVerifiedUser()
+        && (isVerifiedUser() || isAdmin())
         && isValidCrmCustomer(incoming())
         && incoming().id == existing().id
         && incoming().user_id == existing().user_id

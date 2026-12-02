@@ -1,29 +1,54 @@
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { HashRouter, Route, Routes } from 'react-router-dom';
 import { CartDrawer } from './components/CartDrawer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Footer } from './components/Footer';
-import { InvoiceModal } from './components/InvoiceModal';
+import { MapsProvider } from './components/MapsProvider';
 import { Navbar } from './components/Navbar';
+import { OptionsSidebar, SidebarEdgeTab } from './components/OptionsSidebar';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { RatesBar } from './components/RatesBar';
 import { WhatsAppFab } from './components/WhatsAppFab';
 import { StoreProvider, useStore } from './context/StoreContext';
-import { AdminPage } from './pages/AdminPage';
-import { ClientPortalPage } from './pages/ClientPortalPage';
 import { HomePage } from './pages/HomePage';
-import { TrackOrderPage } from './pages/TrackOrderPage';
+
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
+const ClientPortalPage = lazy(() =>
+  import('./pages/ClientPortalPage').then((m) => ({ default: m.ClientPortalPage }))
+);
+const TrackOrderPage = lazy(() =>
+  import('./pages/TrackOrderPage').then((m) => ({ default: m.TrackOrderPage }))
+);
+const InvoiceModal = lazy(() =>
+  import('./components/InvoiceModal').then((m) => ({ default: m.InvoiceModal }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 flex items-center justify-center">
+      <div className="flex items-center gap-3 text-sm text-[#18181B]/70 font-medium">
+        <span className="w-4 h-4 rounded-full border-2 border-[#C9A962] border-t-transparent animate-spin" />
+        <span>Cargando módulo...</span>
+      </div>
+    </div>
+  );
+}
 
 function GlobalInvoiceOverlay() {
   const { selectedInvoice, setSelectedInvoice, settings } = useStore();
+  if (!selectedInvoice) return null;
   return (
-    <InvoiceModal
-      invoice={selectedInvoice}
-      logoUrl={settings.logo_url}
-      currencySymbol={settings.currency_symbol}
-      onClose={() => setSelectedInvoice(null)}
-    />
+    <Suspense fallback={null}>
+      <InvoiceModal
+        invoice={selectedInvoice}
+        logoUrl={settings.logo_url}
+        currencySymbol={settings.currency_symbol}
+        onClose={() => setSelectedInvoice(null)}
+      />
+    </Suspense>
   );
 }
 
@@ -39,46 +64,54 @@ export default function App() {
   return (
     <ErrorBoundary>
       <StoreProvider>
-        <HashRouter>
-          <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#18181B]">
-            {mapsQuotaExceeded && (
-              <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-                <span>
-                  Google Maps Platform quota reached. If you are the app owner, visit{' '}
-                  <a
-                    href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline font-semibold text-amber-950 hover:text-amber-800"
-                  >
-                    maps developer site
-                  </a>{' '}
-                  for instructions to update your account.
-                </span>
+        <MapsProvider>
+          <HashRouter>
+            <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#18181B]">
+              {mapsQuotaExceeded && (
+                <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+                  <span>
+                    Google Maps Platform quota reached. If you are the app owner, visit{' '}
+                    <a
+                      href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="underline font-semibold text-amber-950 hover:text-amber-800"
+                    >
+                      maps developer site
+                    </a>{' '}
+                    for instructions to update your account.
+                  </span>
+                </div>
+              )}
+
+              <Navbar />
+              <RatesBar />
+
+              <div className="flex-1 flex flex-col lg:flex-row min-w-0">
+                <OptionsSidebar />
+                <main className="flex-1 min-w-0">
+                  <Suspense fallback={<RouteLoadingFallback />}>
+                    <Routes>
+                      <Route path="/" element={<HomePage />} />
+                      <Route path="/seguir" element={<TrackOrderPage />} />
+                      <Route path="/cliente" element={<ClientPortalPage />} />
+                      <Route path="/admin" element={<AdminPage />} />
+                      <Route path="*" element={<HomePage />} />
+                    </Routes>
+                  </Suspense>
+                </main>
               </div>
-            )}
 
-            <Navbar />
-            <RatesBar />
-
-            <main className="flex-1">
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/seguir" element={<TrackOrderPage />} />
-                <Route path="/cliente" element={<ClientPortalPage />} />
-                <Route path="/admin" element={<AdminPage />} />
-                <Route path="*" element={<HomePage />} />
-              </Routes>
-            </main>
-
-            <Footer />
-            <CartDrawer />
-            <ProductDetailModal />
-            <GlobalInvoiceOverlay />
-            <WhatsAppFab />
-            <OfflineIndicator />
-          </div>
-        </HashRouter>
+              <Footer />
+              <SidebarEdgeTab />
+              <CartDrawer />
+              <ProductDetailModal />
+              <GlobalInvoiceOverlay />
+              <WhatsAppFab />
+              <OfflineIndicator />
+            </div>
+          </HashRouter>
+        </MapsProvider>
       </StoreProvider>
     </ErrorBoundary>
   );

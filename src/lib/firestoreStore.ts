@@ -4,11 +4,13 @@ import {
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
   Timestamp,
+  Unsubscribe,
   updateDoc,
   where,
   writeBatch,
@@ -93,6 +95,50 @@ function normalizeProductDoc(raw: Record<string, unknown>, id: string): Product 
   };
 }
 
+function sortProductsDesc(list: Product[]): Product[] {
+  return [...list].sort((a, b) => {
+    const ta = a.created_at ? Date.parse(a.created_at) : 0;
+    const tb = b.created_at ? Date.parse(b.created_at) : 0;
+    if (tb !== ta) return tb - ta;
+    return a.name.localeCompare(b.name, 'es');
+  });
+}
+
+function normalizeCategoryDoc(r: Record<string, unknown>, id: string): Category {
+  return {
+    id: String(r.id || id),
+    name: String(r.name || ''),
+    slug: String(r.slug || ''),
+    icon: String(r.icon || 'Sparkles'),
+    sort_order: Number(r.sort_order) || 1,
+    active: r.active !== false,
+  };
+}
+
+function normalizeBannerDoc(r: Record<string, unknown>, id: string): Banner {
+  return {
+    id: String(r.id || id),
+    title: String(r.title || ''),
+    subtitle: String(r.subtitle || ''),
+    cta_text: String(r.cta_text || 'Explorar'),
+    cta_link: String(r.cta_link || '#catalogo'),
+    image_url: String(r.image_url || ''),
+    sort_order: Number(r.sort_order) || 1,
+    active: r.active !== false,
+  };
+}
+
+function normalizeReviewDoc(r: Record<string, unknown>, id: string): Review {
+  return {
+    id: String(r.id || id),
+    author_name: String(r.author_name || ''),
+    city: String(r.city || ''),
+    rating: Number(r.rating) || 5,
+    comment: String(r.comment || ''),
+    featured: r.featured !== false,
+  };
+}
+
 export async function fetchPublicCatalogFromFirestore(): Promise<{
   products: Product[];
   categories: Category[];
@@ -101,55 +147,32 @@ export async function fetchPublicCatalogFromFirestore(): Promise<{
   settings: Partial<StoreSettings> | null;
 }> {
   try {
+    // Consultar colecciones completas sin orderBy en Firestore para evitar excluir documentos sin campo de orden
     const [prodSnap, catSnap, banSnap, revSnap, setSnap] = await Promise.all([
-      getDocs(query(collection(db, 'products'), orderBy('created_at', 'desc'))),
-      getDocs(query(collection(db, 'categories'), orderBy('sort_order', 'asc'))),
-      getDocs(query(collection(db, 'banners'), orderBy('sort_order', 'asc'))),
+      getDocs(collection(db, 'products')),
+      getDocs(collection(db, 'categories')),
+      getDocs(collection(db, 'banners')),
       getDocs(collection(db, 'reviews')),
       getDoc(doc(db, 'settings', 'store')),
     ]);
 
-    const products = prodSnap.docs.map((d) =>
-      normalizeProductDoc(d.data() as Record<string, unknown>, d.id)
+    const products = sortProductsDesc(
+      prodSnap.docs.map((d) =>
+        normalizeProductDoc(d.data() as Record<string, unknown>, d.id)
+      )
     );
 
-    const categories: Category[] = catSnap.docs.map((d) => {
-      const r = d.data();
-      return {
-        id: String(r.id || d.id),
-        name: String(r.name || ''),
-        slug: String(r.slug || ''),
-        icon: String(r.icon || 'Sparkles'),
-        sort_order: Number(r.sort_order) || 1,
-        active: r.active !== false,
-      };
-    });
+    const categories: Category[] = catSnap.docs
+      .map((d) => normalizeCategoryDoc(d.data() as Record<string, unknown>, d.id))
+      .sort((a, b) => a.sort_order - b.sort_order);
 
-    const banners: Banner[] = banSnap.docs.map((d) => {
-      const r = d.data();
-      return {
-        id: String(r.id || d.id),
-        title: String(r.title || ''),
-        subtitle: String(r.subtitle || ''),
-        cta_text: String(r.cta_text || 'Explorar'),
-        cta_link: String(r.cta_link || '#catalogo'),
-        image_url: String(r.image_url || ''),
-        sort_order: Number(r.sort_order) || 1,
-        active: r.active !== false,
-      };
-    });
+    const banners: Banner[] = banSnap.docs
+      .map((d) => normalizeBannerDoc(d.data() as Record<string, unknown>, d.id))
+      .sort((a, b) => a.sort_order - b.sort_order);
 
-    const reviews: Review[] = revSnap.docs.map((d) => {
-      const r = d.data();
-      return {
-        id: String(r.id || d.id),
-        author_name: String(r.author_name || ''),
-        city: String(r.city || ''),
-        rating: Number(r.rating) || 5,
-        comment: String(r.comment || ''),
-        featured: r.featured !== false,
-      };
-    });
+    const reviews: Review[] = revSnap.docs.map((d) =>
+      normalizeReviewDoc(d.data() as Record<string, unknown>, d.id)
+    );
 
     const settings = setSnap.exists() ? (setSnap.data() as Partial<StoreSettings>) : null;
 
@@ -160,6 +183,84 @@ export async function fetchPublicCatalogFromFirestore(): Promise<{
     }
     handleFirestoreError(error, OperationType.LIST, 'products');
   }
+}
+
+export function subscribePublicCatalogFromFirestore(callbacks: {
+  onProducts: (products: Product[]) => void;
+  onCategories: (categories: Category[]) => void;
+  onBanners: (banners: Banner[]) => void;
+  onReviews?: (reviews: Review[]) => void;
+  onSettings?: (settings: Partial<StoreSettings>) => void;
+  onError?: (error: unknown) => void;
+}): Unsubscribe {
+  const handleErr = (error: unknown) => {
+    if (isOfflineNetworkError(error)) return;
+    callbacks.onError?.(error);
+  };
+
+  const unsubProducts = onSnapshot(
+    collection(db, 'products'),
+    (snap) => {
+      const list = sortProductsDesc(
+        snap.docs.map((d) =>
+          normalizeProductDoc(d.data() as Record<string, unknown>, d.id)
+        )
+      );
+      callbacks.onProducts(list);
+    },
+    handleErr
+  );
+
+  const unsubCategories = onSnapshot(
+    collection(db, 'categories'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => normalizeCategoryDoc(d.data() as Record<string, unknown>, d.id))
+        .sort((a, b) => a.sort_order - b.sort_order);
+      callbacks.onCategories(list);
+    },
+    handleErr
+  );
+
+  const unsubBanners = onSnapshot(
+    collection(db, 'banners'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => normalizeBannerDoc(d.data() as Record<string, unknown>, d.id))
+        .sort((a, b) => a.sort_order - b.sort_order);
+      callbacks.onBanners(list);
+    },
+    handleErr
+  );
+
+  const unsubReviews = onSnapshot(
+    collection(db, 'reviews'),
+    (snap) => {
+      const list = snap.docs.map((d) =>
+        normalizeReviewDoc(d.data() as Record<string, unknown>, d.id)
+      );
+      callbacks.onReviews?.(list);
+    },
+    handleErr
+  );
+
+  const unsubSettings = onSnapshot(
+    doc(db, 'settings', 'store'),
+    (snap) => {
+      if (snap.exists()) {
+        callbacks.onSettings?.(snap.data() as Partial<StoreSettings>);
+      }
+    },
+    handleErr
+  );
+
+  return () => {
+    unsubProducts();
+    unsubCategories();
+    unsubBanners();
+    unsubReviews();
+    unsubSettings();
+  };
 }
 
 export async function fetchPrivateDataFromFirestore(params: {
@@ -218,12 +319,36 @@ export async function fetchPrivateDataFromFirestore(params: {
   }
 }
 
-export async function bootstrapFirestoreCatalog(defaultSettings: StoreSettings): Promise<void> {
+export interface BootstrapCatalogOptions {
+  deletedProductIds?: Set<string>;
+  includeDeletedSeeds?: boolean;
+}
+
+export async function bootstrapFirestoreCatalog(
+  defaultSettings: StoreSettings,
+  options?: BootstrapCatalogOptions
+): Promise<void> {
   try {
+    const [prodSnap, catSnap, banSnap, revSnap, existingSettings] = await Promise.all([
+      getDocs(collection(db, 'products')),
+      getDocs(collection(db, 'categories')),
+      getDocs(collection(db, 'banners')),
+      getDocs(collection(db, 'reviews')),
+      getDoc(doc(db, 'settings', 'store')),
+    ]);
+
+    const existingProdIds = new Set(prodSnap.docs.map((d) => d.id));
+    const existingCatIds = new Set(catSnap.docs.map((d) => d.id));
+    const existingBanIds = new Set(banSnap.docs.map((d) => d.id));
+    const existingRevIds = new Set(revSnap.docs.map((d) => d.id));
+
     const batch = writeBatch(db);
+    let writeCount = 0;
     const nowIso = new Date().toISOString();
 
     for (const cat of SEED_CATEGORIES) {
+      if (existingCatIds.has(cat.id)) continue;
+      writeCount++;
       batch.set(doc(db, 'categories', cat.id), {
         id: cat.id,
         name: cat.name,
@@ -238,6 +363,11 @@ export async function bootstrapFirestoreCatalog(defaultSettings: StoreSettings):
 
     for (let i = 0; i < SEED_PRODUCTS.length; i++) {
       const p = SEED_PRODUCTS[i];
+      if (existingProdIds.has(p.id)) continue;
+      if (!options?.includeDeletedSeeds && options?.deletedProductIds?.has(p.id)) {
+        continue;
+      }
+      writeCount++;
       const ts = new Date(Date.now() - i * 60000).toISOString();
       batch.set(doc(db, 'products', p.id), {
         id: p.id,
@@ -263,6 +393,8 @@ export async function bootstrapFirestoreCatalog(defaultSettings: StoreSettings):
     }
 
     for (const b of SEED_BANNERS) {
+      if (existingBanIds.has(b.id)) continue;
+      writeCount++;
       batch.set(doc(db, 'banners', b.id), {
         id: b.id,
         title: b.title,
@@ -278,6 +410,8 @@ export async function bootstrapFirestoreCatalog(defaultSettings: StoreSettings):
     }
 
     for (const rev of SEED_REVIEWS) {
+      if (existingRevIds.has(rev.id)) continue;
+      writeCount++;
       batch.set(doc(db, 'reviews', rev.id), {
         id: rev.id,
         author_name: rev.author_name,
@@ -289,70 +423,122 @@ export async function bootstrapFirestoreCatalog(defaultSettings: StoreSettings):
       });
     }
 
-    const existingSettings = await getDoc(doc(db, 'settings', 'store'));
     if (!existingSettings.exists()) {
+      writeCount++;
       batch.set(doc(db, 'settings', 'store'), {
         ...defaultSettings,
         updatedAt: serverTimestamp(),
       });
     }
 
-    await batch.commit();
+    if (writeCount > 0) {
+      await batch.commit();
+    }
   } catch (error) {
     if (isOfflineNetworkError(error)) throw error;
     handleFirestoreError(error, OperationType.WRITE, 'products');
   }
 }
 
+function sanitizeFirestoreDocId(rawId: string, fallbackPrefix: string): string {
+  const cleaned = String(rawId || '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 128);
+  return cleaned || `${fallbackPrefix}-${Date.now()}`;
+}
+
 export async function saveProductInFirestore(product: Product): Promise<void> {
-  const path = `products/${product.id}`;
-  const ref = doc(db, 'products', product.id);
-  const nowIso = product.updated_at || new Date().toISOString();
+  const safeId = sanitizeFirestoreDocId(product.id, 'prod');
+  const path = `products/${safeId}`;
+  const ref = doc(db, 'products', safeId);
+  const nowIso = (product.updated_at || new Date().toISOString()).slice(0, 64);
+  const createdIso = (product.created_at || nowIso).slice(0, 64);
+
+  const safeImages = (Array.isArray(product.images) ? product.images : [])
+    .filter((img): img is string => typeof img === 'string' && img.trim().length > 0)
+    .map((img) => img.trim())
+    .slice(0, 6);
+
+  const totalImageBytes = safeImages.reduce((sum, img) => sum + img.length, 0);
+  if (totalImageBytes > 850_000) {
+    throw new Error(
+      'Las fotos de este producto superan el límite por documento en la nube (850 KB máx. combinados). Reduce o elimina una foto e intenta de nuevo.'
+    );
+  }
+  if (safeImages.length > 0 && safeImages[0].length > 350_000) {
+    throw new Error('La foto principal supera el tamaño máximo permitido (350 KB).');
+  }
+
+  const safeName = String(product.name || '').trim().slice(0, 200) || 'Producto Yunzan';
+  const safeSlug = String(product.slug || '').trim().slice(0, 200) || safeId;
+  const safeDesc = String(product.description || '').trim().slice(0, 4000);
+  const safeCat = String(product.category_slug || 'pelucas-naturales').trim().slice(0, 120) || 'pelucas-naturales';
+  const safePrice = Number.isFinite(Number(product.price)) ? Math.max(0, Number(product.price)) : 0;
+  const safeSalePrice =
+    product.sale_price !== null &&
+    product.sale_price !== undefined &&
+    Number.isFinite(Number(product.sale_price)) &&
+    Number(product.sale_price) > 0
+      ? Math.max(0, Number(product.sale_price))
+      : null;
+  const safeStock = Math.max(0, Math.floor(Number(product.stock) || 0));
+  const safeSalesCount = Math.max(0, Math.floor(Number(product.sales_count) || 0));
+  const safeColors = (Array.isArray(product.variants?.colors) ? product.variants.colors : [])
+    .map((c) => String(c || '').trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 30);
+  const safeSizes = (Array.isArray(product.variants?.sizes) ? product.variants.sizes : [])
+    .map((s) => String(s || '').trim().slice(0, 80))
+    .filter(Boolean)
+    .slice(0, 30);
+
   try {
     const existing = await getDoc(ref);
     if (existing.exists()) {
       await updateDoc(ref, {
-        name: product.name,
-        slug: product.slug,
-        description: product.description,
-        category_slug: product.category_slug,
-        price: product.price,
-        sale_price: product.sale_price ?? null,
-        stock: product.stock,
-        images: product.images.slice(0, 6),
+        name: safeName,
+        slug: safeSlug,
+        description: safeDesc,
+        category_slug: safeCat,
+        price: safePrice,
+        sale_price: safeSalePrice,
+        stock: safeStock,
+        images: safeImages,
         variants: {
-          colors: product.variants.colors.slice(0, 30),
-          sizes: product.variants.sizes.slice(0, 30),
+          colors: safeColors,
+          sizes: safeSizes,
         },
-        featured: product.featured,
-        best_seller: product.best_seller,
-        flash_deal: product.flash_deal,
-        active: product.active,
-        sales_count: product.sales_count,
+        featured: Boolean(product.featured),
+        best_seller: Boolean(product.best_seller),
+        flash_deal: Boolean(product.flash_deal),
+        active: product.active !== false,
+        sales_count: safeSalesCount,
         updated_at: nowIso,
         updatedAt: serverTimestamp(),
       });
     } else {
       await setDoc(ref, {
-        id: product.id,
-        name: product.name,
-        slug: product.slug,
-        description: product.description,
-        category_slug: product.category_slug,
-        price: product.price,
-        sale_price: product.sale_price ?? null,
-        stock: product.stock,
-        images: product.images.slice(0, 6),
+        id: safeId,
+        name: safeName,
+        slug: safeSlug,
+        description: safeDesc,
+        category_slug: safeCat,
+        price: safePrice,
+        sale_price: safeSalePrice,
+        stock: safeStock,
+        images: safeImages,
         variants: {
-          colors: product.variants.colors.slice(0, 30),
-          sizes: product.variants.sizes.slice(0, 30),
+          colors: safeColors,
+          sizes: safeSizes,
         },
-        featured: product.featured,
-        best_seller: product.best_seller,
-        flash_deal: product.flash_deal,
-        active: product.active,
-        sales_count: product.sales_count,
-        created_at: product.created_at || nowIso,
+        featured: Boolean(product.featured),
+        best_seller: Boolean(product.best_seller),
+        flash_deal: Boolean(product.flash_deal),
+        active: product.active !== false,
+        sales_count: safeSalesCount,
+        created_at: createdIso,
         updated_at: nowIso,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -365,9 +551,10 @@ export async function saveProductInFirestore(product: Product): Promise<void> {
 }
 
 export async function deleteProductInFirestore(id: string): Promise<void> {
-  const path = `products/${id}`;
+  const safeId = sanitizeFirestoreDocId(id, 'prod');
+  const path = `products/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'products', id));
+    await deleteDoc(doc(db, 'products', safeId));
   } catch (error) {
     if (isOfflineNetworkError(error)) throw error;
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -375,27 +562,33 @@ export async function deleteProductInFirestore(id: string): Promise<void> {
 }
 
 export async function saveCategoryInFirestore(category: Category): Promise<void> {
-  const path = `categories/${category.id}`;
-  const ref = doc(db, 'categories', category.id);
+  const safeId = sanitizeFirestoreDocId(category.id, 'cat');
+  const path = `categories/${safeId}`;
+  const ref = doc(db, 'categories', safeId);
+  const safeName = String(category.name || '').trim().slice(0, 120) || 'Categoría';
+  const safeSlug = String(category.slug || '').trim().slice(0, 120) || safeId;
+  const safeIcon = String(category.icon || 'Sparkles').trim().slice(0, 60);
+  const safeOrder = Math.max(0, Math.floor(Number(category.sort_order) || 1));
+
   try {
     const existing = await getDoc(ref);
     if (existing.exists()) {
       await updateDoc(ref, {
-        name: category.name,
-        slug: category.slug,
-        icon: category.icon,
-        sort_order: category.sort_order,
-        active: category.active,
+        name: safeName,
+        slug: safeSlug,
+        icon: safeIcon,
+        sort_order: safeOrder,
+        active: category.active !== false,
         updatedAt: serverTimestamp(),
       });
     } else {
       await setDoc(ref, {
-        id: category.id,
-        name: category.name,
-        slug: category.slug,
-        icon: category.icon,
-        sort_order: category.sort_order,
-        active: category.active,
+        id: safeId,
+        name: safeName,
+        slug: safeSlug,
+        icon: safeIcon,
+        sort_order: safeOrder,
+        active: category.active !== false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -407,9 +600,10 @@ export async function saveCategoryInFirestore(category: Category): Promise<void>
 }
 
 export async function deleteCategoryInFirestore(id: string): Promise<void> {
-  const path = `categories/${id}`;
+  const safeId = sanitizeFirestoreDocId(id, 'cat');
+  const path = `categories/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'categories', id));
+    await deleteDoc(doc(db, 'categories', safeId));
   } catch (error) {
     if (isOfflineNetworkError(error)) throw error;
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -417,31 +611,42 @@ export async function deleteCategoryInFirestore(id: string): Promise<void> {
 }
 
 export async function saveBannerInFirestore(banner: Banner): Promise<void> {
-  const path = `banners/${banner.id}`;
-  const ref = doc(db, 'banners', banner.id);
+  const safeId = sanitizeFirestoreDocId(banner.id, 'ban');
+  const path = `banners/${safeId}`;
+  const ref = doc(db, 'banners', safeId);
+  const safeTitle = String(banner.title || '').trim().slice(0, 200) || 'Colección Yunzan';
+  const safeSubtitle = String(banner.subtitle || '').trim().slice(0, 600);
+  const safeCtaText = String(banner.cta_text || 'Explorar').trim().slice(0, 80);
+  const safeCtaLink = String(banner.cta_link || '#catalogo').trim().slice(0, 200);
+  const safeImageUrl = String(banner.image_url || '').trim();
+  if (safeImageUrl.length > 350_000) {
+    throw new Error('La imagen del banner supera el límite permitido (350 KB).');
+  }
+  const safeOrder = Math.max(0, Math.floor(Number(banner.sort_order) || 1));
+
   try {
     const existing = await getDoc(ref);
     if (existing.exists()) {
       await updateDoc(ref, {
-        title: banner.title,
-        subtitle: banner.subtitle,
-        cta_text: banner.cta_text,
-        cta_link: banner.cta_link,
-        image_url: banner.image_url,
-        sort_order: banner.sort_order,
-        active: banner.active,
+        title: safeTitle,
+        subtitle: safeSubtitle,
+        cta_text: safeCtaText,
+        cta_link: safeCtaLink,
+        image_url: safeImageUrl,
+        sort_order: safeOrder,
+        active: banner.active !== false,
         updatedAt: serverTimestamp(),
       });
     } else {
       await setDoc(ref, {
-        id: banner.id,
-        title: banner.title,
-        subtitle: banner.subtitle,
-        cta_text: banner.cta_text,
-        cta_link: banner.cta_link,
-        image_url: banner.image_url,
-        sort_order: banner.sort_order,
-        active: banner.active,
+        id: safeId,
+        title: safeTitle,
+        subtitle: safeSubtitle,
+        cta_text: safeCtaText,
+        cta_link: safeCtaLink,
+        image_url: safeImageUrl,
+        sort_order: safeOrder,
+        active: banner.active !== false,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

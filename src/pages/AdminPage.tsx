@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,6 +10,7 @@ import {
   FileText,
   Image as ImageIcon,
   LayoutDashboard,
+  LocateFixed,
   Lock,
   LogOut,
   MapPin,
@@ -28,6 +30,7 @@ import {
   WifiOff,
 } from 'lucide-react';
 import { AdminCRMPanel } from '../components/AdminCRMPanel';
+import { StoreLocationPreviewMap } from '../components/StoreLocationMap';
 import { useStore } from '../context/StoreContext';
 import {
   Banner,
@@ -48,6 +51,10 @@ import {
   sanitizeUrl,
 } from '../utils/formatters';
 import { uploadWebPImage } from '../utils/imageCompressor';
+import {
+  captureStoreLocationWithAddress,
+  resolveAddressFromCoordinates,
+} from '../utils/storeLocation';
 
 type AdminTab =
   | 'dashboard'
@@ -132,6 +139,7 @@ export const AdminPage: React.FC = () => {
   const [prodMsg, setProdMsg] = useState('');
   const [prodError, setProdError] = useState('');
   const [prodBusy, setProdBusy] = useState(false);
+  const [uploadingImages, setUploadingImages] = useState(false);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [adminProdSearch, setAdminProdSearch] = useState('');
@@ -164,6 +172,10 @@ export const AdminPage: React.FC = () => {
   // Settings Form
   const [cfgForm, setCfgForm] = useState<StoreSettings>(settings);
   const [cfgSaved, setCfgSaved] = useState('');
+  const [locatingStore, setLocatingStore] = useState(false);
+  const [locationMsg, setLocationMsg] = useState('');
+  const [locationError, setLocationError] = useState('');
+  const placesLib = useMapsLibrary('places');
   const [newPayment, setNewPayment] = useState<{
     name: string;
     currency_mode: PaymentCurrencyMode;
@@ -268,30 +280,53 @@ export const AdminPage: React.FC = () => {
 
   const handleUploadProductImages = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    setProdMsg('Comprimiendo imágenes a WebP (máx. 720px)...');
+    setProdError('');
+
+    const currentCount = prodForm.images.length;
+    const remainingSlots = Math.max(0, 6 - currentCount);
+    if (remainingSlots === 0) {
+      setProdError('Máximo 6 fotos por producto. Elimina una para subir otra.');
+      return;
+    }
+
+    const selectedFiles = Array.from(files).slice(0, remainingSlots);
+    const skippedCount = files.length - selectedFiles.length;
+
+    setUploadingImages(true);
+    setProdMsg(`Optimizando ${selectedFiles.length} foto(s) a WebP...`);
     try {
       const uploaded: string[] = [];
       let totalOrig = 0;
       let totalComp = 0;
-      for (const file of Array.from(files)) {
+      for (const file of selectedFiles) {
         const res = await uploadWebPImage(file, 'product-images', 'products');
         uploaded.push(res.pathOrUrl);
         totalOrig += res.compressed.originalBytes;
         totalComp += res.compressed.compressedBytes;
       }
-      setProdForm((prev) => ({ ...prev, images: [...prev.images, ...uploaded] }));
+      setProdForm((prev) => ({
+        ...prev,
+        images: [...prev.images, ...uploaded].slice(0, 6),
+      }));
       setProdMsg(
-        `${uploaded.length} imagen(es) WebP optimizadas (${formatBytes(totalOrig)} → ${formatBytes(
+        `${uploaded.length} foto(s) optimizadas (${formatBytes(totalOrig)} → ${formatBytes(
           totalComp
-        )}).`
+        )})${skippedCount > 0 ? `. Se omitieron ${skippedCount} por límite de 6 fotos.` : '.'}`
       );
     } catch (err) {
-      setProdMsg(err instanceof Error ? err.message : 'Error subiendo imagen.');
+      setProdMsg('');
+      setProdError(err instanceof Error ? err.message : 'Error optimizando imagen.');
+    } finally {
+      setUploadingImages(false);
     }
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingImages) {
+      setProdError('Espera un instante a que terminen de optimizarse las fotos.');
+      return;
+    }
     setProdMsg('');
     setProdError('');
 
@@ -326,6 +361,7 @@ export const AdminPage: React.FC = () => {
       (p) => p.slug === baseSlug && p.id !== editingProductId
     );
     const slug = slugExists ? `${baseSlug}-${Date.now().toString().slice(-4)}` : baseSlug;
+    const wasEditing = Boolean(editingProductId);
 
     setProdBusy(true);
     try {
@@ -338,7 +374,7 @@ export const AdminPage: React.FC = () => {
         price: Math.round(rawPrice * 100) / 100,
         sale_price: parsedSalePrice,
         stock: Math.max(0, Math.floor(Number(prodForm.stock) || 0)),
-        images: prodForm.images,
+        images: prodForm.images.slice(0, 6),
         variants: {
           colors: prodForm.colorsText
             .split(',')
@@ -372,7 +408,11 @@ export const AdminPage: React.FC = () => {
         flash_deal: false,
         active: true,
       });
-      setProdMsg('Producto guardado correctamente.');
+      setProdMsg(
+        wasEditing
+          ? 'Producto y fotos actualizados correctamente en el catálogo.'
+          : 'Producto y fotos creados y publicados en el catálogo.'
+      );
     } catch (err) {
       setProdError(
         err instanceof Error ? err.message : 'No se pudo guardar el producto.'
@@ -447,15 +487,55 @@ export const AdminPage: React.FC = () => {
     }
   };
 
-  const handleUseCurrentGps = () => {
-    if (!navigator.geolocation) return;
-    navigator.geolocation.getCurrentPosition((pos) => {
-      setCfgForm((prev) => ({
-        ...prev,
-        store_lat: Number(pos.coords.latitude.toFixed(6)),
-        store_lng: Number(pos.coords.longitude.toFixed(6)),
-      }));
-    });
+  const handleUseCurrentGps = async () => {
+    setLocationMsg('');
+    setLocationError('');
+    setCfgSaved('');
+    setLocatingStore(true);
+    try {
+      const resolved = await captureStoreLocationWithAddress(placesLib);
+      const nextSettings: StoreSettings = {
+        ...cfgForm,
+        store_lat: resolved.lat,
+        store_lng: resolved.lng,
+        store_address: resolved.address || cfgForm.store_address,
+      };
+      setCfgForm(nextSettings);
+      await saveSettings(nextSettings);
+      if (resolved.address) {
+        setLocationMsg(
+          'Tu ubicación actual se guardó como la dirección oficial de la tienda y el pin de Google Maps.'
+        );
+      } else {
+        setLocationMsg(
+          'Coordenadas GPS guardadas en el mapa. Si deseas, ajusta manualmente la dirección física visible abajo.'
+        );
+      }
+      setCfgSaved('Ubicación de la tienda guardada y publicada en Google Maps.');
+    } catch (err) {
+      setLocationError(
+        err instanceof Error ? err.message : 'No se pudo obtener tu ubicación GPS actual.'
+      );
+    } finally {
+      setLocatingStore(false);
+    }
+  };
+
+  const handleSelectPinOnMap = async (lat: number, lng: number) => {
+    setLocationMsg('');
+    setLocationError('');
+    const resolved = await resolveAddressFromCoordinates(lat, lng, placesLib);
+    setCfgForm((prev) => ({
+      ...prev,
+      store_lat: lat,
+      store_lng: lng,
+      store_address: resolved.address || prev.store_address,
+    }));
+    setLocationMsg(
+      resolved.address
+        ? 'Pin y dirección actualizados desde el mapa. Pulsa "Guardar Configuración" para publicar si aún no guardas.'
+        : 'Pin actualizado en el mapa. Pulsa "Guardar Configuración" para publicar.'
+    );
   };
 
   const filteredOrders = orders.filter((o) => {
@@ -900,14 +980,26 @@ export const AdminPage: React.FC = () => {
 
             {/* WebP Multi-Image Uploader */}
             <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                Imágenes (compresión WebP máx. 720px en el navegador)
-              </label>
-              <label className="flex items-center justify-center gap-2 border border-dashed border-[#18181B]/25 rounded-md p-3 text-xs font-medium cursor-pointer hover:border-[#C9A962] bg-[#FAF7F2]">
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-medium text-[#18181B]/75">
+                  Imágenes (compresión WebP automática en el navegador)
+                </label>
+                <span className="text-[11px] font-mono tabular-nums text-[#18181B]/60">
+                  {prodForm.images.length}/6 fotos
+                </span>
+              </div>
+              <label
+                className={`flex items-center justify-center gap-2 border border-dashed border-[#18181B]/25 rounded-md p-3 text-xs font-medium bg-[#FAF7F2] ${
+                  uploadingImages || prodForm.images.length >= 6
+                    ? 'opacity-60 cursor-not-allowed'
+                    : 'cursor-pointer hover:border-[#C9A962]'
+                }`}
+              >
                 <input
                   type="file"
                   multiple
                   accept="image/*"
+                  disabled={uploadingImages || prodForm.images.length >= 6}
                   className="hidden"
                   onChange={async (e) => {
                     const files = e.target.files;
@@ -916,7 +1008,13 @@ export const AdminPage: React.FC = () => {
                   }}
                 />
                 <Upload className="w-4 h-4 text-[#9A7B36]" />
-                <span>Subir una o varias fotos (WebP automático)</span>
+                <span>
+                  {uploadingImages
+                    ? 'Optimizando fotos...'
+                    : prodForm.images.length >= 6
+                    ? 'Límite de 6 fotos alcanzado'
+                    : 'Subir una o varias fotos (WebP automático)'}
+                </span>
               </label>
 
               {prodForm.images.length > 0 && (
@@ -1013,10 +1111,12 @@ export const AdminPage: React.FC = () => {
             <div className="flex gap-2 pt-2">
               <button
                 type="submit"
-                disabled={prodBusy}
+                disabled={prodBusy || uploadingImages}
                 className="flex-1 py-2.5 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] disabled:opacity-50 cursor-pointer"
               >
-                {prodBusy
+                {uploadingImages
+                  ? 'Procesando fotos...'
+                  : prodBusy
                   ? 'Guardando...'
                   : editingProductId
                   ? 'Actualizar Producto'
@@ -1208,7 +1308,8 @@ export const AdminPage: React.FC = () => {
                       .toLowerCase()
                       .normalize('NFD')
                       .replace(/[\u0300-\u036f]/g, '')
-                      .replace(/[^a-z0-9]+/g, '-'),
+                      .replace(/[^a-z0-9]+/g, '-')
+                      .replace(/(^-|-$)/g, ''),
                   })
                 }
                 className="flex-1 px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
@@ -1270,9 +1371,16 @@ export const AdminPage: React.FC = () => {
                   className="hidden"
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
+                    e.target.value = '';
                     if (!file) return;
-                    const res = await uploadWebPImage(file, 'product-images', 'banners');
-                    setBanForm((prev) => ({ ...prev, image_url: res.pathOrUrl }));
+                    try {
+                      const res = await uploadWebPImage(file, 'product-images', 'banners');
+                      setBanForm((prev) => ({ ...prev, image_url: res.pathOrUrl }));
+                    } catch (err) {
+                      setProdError(
+                        err instanceof Error ? err.message : 'No se pudo optimizar la imagen del banner.'
+                      );
+                    }
                   }}
                 />
                 <Upload className="w-4 h-4 text-[#9A7B36]" />
@@ -1836,21 +1944,48 @@ export const AdminPage: React.FC = () => {
 
           {/* Store Location Google Maps HQ */}
           <div className="pt-5 border-t border-[#18181B]/10 space-y-4">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-2">
                 <MapPin className="w-5 h-5 text-[#9A7B36]" />
-                <h3 className="font-serif text-lg font-semibold">
-                  Sede de la Tienda en Google Maps
-                </h3>
+                <div>
+                  <h3 className="font-serif text-lg font-semibold">
+                    Sede de la Tienda en Google Maps
+                  </h3>
+                  <p className="text-xs text-[#18181B]/65">
+                    Usa tu ubicación actual o toca el mapa para fijar automáticamente la dirección y el pin de la tienda.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
-                onClick={handleUseCurrentGps}
-                className="px-3 py-1.5 rounded border border-[#C9A962] text-xs font-medium text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
+                disabled={locatingStore}
+                onClick={() => void handleUseCurrentGps()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#C9A962] bg-[#FAF7F2] text-xs font-semibold text-[#18181B] hover:bg-[#F3EDE2] disabled:opacity-60 cursor-pointer"
               >
-                Usar mi GPS actual
+                <LocateFixed className={`w-3.5 h-3.5 text-[#9A7B36] ${locatingStore ? 'animate-pulse' : ''}`} />
+                <span>{locatingStore ? 'Obteniendo ubicación...' : 'Usar mi ubicación actual'}</span>
               </button>
             </div>
+
+            {locationMsg && (
+              <p className="p-2.5 rounded bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+                {locationMsg}
+              </p>
+            )}
+            {locationError && (
+              <p className="p-2.5 rounded bg-red-50 border border-red-200 text-xs text-[#B91C1C]">
+                {locationError}
+              </p>
+            )}
+
+            <StoreLocationPreviewMap
+              lat={Number(cfgForm.store_lat)}
+              lng={Number(cfgForm.store_lng)}
+              storeName={cfgForm.store_name}
+              address={cfgForm.store_address}
+              hours={cfgForm.store_hours}
+              onSelectCoordinates={(lat, lng) => void handleSelectPinOnMap(lat, lng)}
+            />
 
             <div>
               <label className="block text-xs font-medium text-[#18181B]/75 mb-1">

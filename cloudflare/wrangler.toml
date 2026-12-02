@@ -3,4 +3,4 @@ main = "turnstile-worker.js"
 compatibility_date = "2026-01-01"
 
 [vars]
-ALLOWED_ORIGIN = "https://vectorgestor-prog.github.io"
+ALLOWED_ORIGIN = "https://vectorgestor-prog.github.io,https://adornos-elegantes-yunzan.vercel.app,http://localhost:3000"

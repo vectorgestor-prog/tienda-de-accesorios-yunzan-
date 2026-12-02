@@ -1,16 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  APIProvider,
   AdvancedMarker,
   InfoWindow,
   Map as GoogleMap,
   Pin,
   useAdvancedMarkerRef,
+  useMap,
+  useMapsLibrary,
 } from '@vis.gl/react-google-maps';
-import { Clock, ExternalLink, MapPin, Navigation } from 'lucide-react';
+import { Clock, ExternalLink, LocateFixed, MapPin, Navigation } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-
-const MAPS_API_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined)?.trim() || '';
+import { captureStoreLocationWithAddress, MAPS_API_KEY } from '../utils/storeLocation';
 
 interface HQMarkerProps {
   lat: number;
@@ -19,6 +19,17 @@ interface HQMarkerProps {
   address: string;
   hours: string;
 }
+
+const MapCameraSync: React.FC<{ lat: number; lng: number }> = ({ lat, lng }) => {
+  const map = useMap();
+
+  useEffect(() => {
+    if (!map) return;
+    map.panTo({ lat, lng });
+  }, [map, lat, lng]);
+
+  return null;
+};
 
 const StoreHQMarker: React.FC<HQMarkerProps> = ({ lat, lng, storeName, address, hours }) => {
   const [markerRef, marker] = useAdvancedMarkerRef();
@@ -48,14 +59,112 @@ const StoreHQMarker: React.FC<HQMarkerProps> = ({ lat, lng, storeName, address, 
   );
 };
 
+interface StoreLocationPreviewMapProps {
+  lat: number;
+  lng: number;
+  storeName: string;
+  address: string;
+  hours: string;
+  onSelectCoordinates?: (lat: number, lng: number) => void;
+}
+
+export const StoreLocationPreviewMap: React.FC<StoreLocationPreviewMapProps> = ({
+  lat,
+  lng,
+  storeName,
+  address,
+  hours,
+  onSelectCoordinates,
+}) => {
+  const safeLat = Number.isFinite(lat) ? lat : 10.4959;
+  const safeLng = Number.isFinite(lng) ? lng : -66.8781;
+
+  if (!MAPS_API_KEY) {
+    return (
+      <div className="rounded-lg border border-dashed border-[#18181B]/20 bg-[#FAF7F2] p-4 text-xs text-[#18181B]/70 flex items-center justify-between gap-3">
+        <span>
+          Vista previa del mapa disponible al configurar la clave de Google Maps Platform.
+        </span>
+        <span className="font-mono text-[11px] shrink-0">
+          {safeLat.toFixed(5)}, {safeLng.toFixed(5)}
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg overflow-hidden border border-[#18181B]/15 bg-[#F3EDE2] h-[250px] w-full">
+      <GoogleMap
+        mapId="DEMO_MAP_ID"
+        defaultCenter={{ lat: safeLat, lng: safeLng }}
+        defaultZoom={16}
+        gestureHandling="greedy"
+        internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+        className="w-full h-full min-h-[250px]"
+        onClick={(ev) => {
+          const clicked = ev.detail.latLng;
+          if (clicked && onSelectCoordinates) {
+            onSelectCoordinates(
+              Number(clicked.lat.toFixed(6)),
+              Number(clicked.lng.toFixed(6))
+            );
+          }
+        }}
+      >
+        <MapCameraSync lat={safeLat} lng={safeLng} />
+        <StoreHQMarker
+          lat={safeLat}
+          lng={safeLng}
+          storeName={storeName}
+          address={address}
+          hours={hours}
+        />
+      </GoogleMap>
+    </div>
+  );
+};
+
 export const StoreLocationMap: React.FC = () => {
-  const { settings } = useStore();
+  const { settings, authSession, saveSettings } = useStore();
+  const placesLib = useMapsLibrary('places');
+  const [updatingLoc, setUpdatingLoc] = useState(false);
+  const [locFeedback, setLocFeedback] = useState('');
+  const [locError, setLocError] = useState('');
+
   const position = {
     lat: Number(settings.store_lat) || 10.4959,
     lng: Number(settings.store_lng) || -66.8781,
   };
 
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${position.lat},${position.lng}`;
+  const isAdmin = authSession?.role === 'admin';
+
+  const handleUseMyLocationForStore = async () => {
+    setLocFeedback('');
+    setLocError('');
+    setUpdatingLoc(true);
+    try {
+      const resolved = await captureStoreLocationWithAddress(placesLib);
+      const nextSettings = {
+        ...settings,
+        store_lat: resolved.lat,
+        store_lng: resolved.lng,
+        store_address: resolved.address || settings.store_address,
+      };
+      await saveSettings(nextSettings);
+      if (resolved.address) {
+        setLocFeedback('Ubicación y dirección de la tienda actualizadas con tu ubicación actual.');
+      } else {
+        setLocFeedback(
+          'Coordenadas GPS actualizadas en el mapa. Verifica o ajusta la dirección escrita desde Administración.'
+        );
+      }
+    } catch (err) {
+      setLocError(err instanceof Error ? err.message : 'No se pudo obtener tu ubicación actual.');
+    } finally {
+      setUpdatingLoc(false);
+    }
+  };
 
   return (
     <section id="ubicacion" className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
@@ -92,41 +201,56 @@ export const StoreLocationMap: React.FC = () => {
             </div>
           </div>
 
-          <div className="mt-8">
-            <a
-              href={directionsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-[#C9A962] text-[#18181B] text-sm font-semibold hover:bg-[#d8b973] transition-colors"
-            >
-              <span>Cómo llegar en Google Maps</span>
-              <ExternalLink className="w-4 h-4" />
-            </a>
+          <div className="mt-8 space-y-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <a
+                href={directionsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-[#C9A962] text-[#18181B] text-sm font-semibold hover:bg-[#d8b973] transition-colors"
+              >
+                <span>Cómo llegar en Google Maps</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={updatingLoc}
+                  onClick={() => void handleUseMyLocationForStore()}
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-md border border-[#C9A962]/60 text-xs font-semibold text-[#FAF7F2] hover:bg-[#FAF7F2]/10 disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  <LocateFixed className={`w-4 h-4 text-[#C9A962] ${updatingLoc ? 'animate-pulse' : ''}`} />
+                  <span>{updatingLoc ? 'Ubicando...' : 'Usar mi ubicación actual'}</span>
+                </button>
+              )}
+            </div>
+
+            {locFeedback && <p className="text-xs text-emerald-300">{locFeedback}</p>}
+            {locError && <p className="text-xs text-red-300">{locError}</p>}
           </div>
         </div>
 
         {/* Right: Interactive Google Map */}
         <div className="lg:col-span-7 rounded-xl overflow-hidden border border-[#18181B]/15 bg-[#F3EDE2] min-h-[380px] h-[380px] lg:h-auto">
           {MAPS_API_KEY ? (
-            <APIProvider apiKey={MAPS_API_KEY} libraries={['marker']} language="es" region="VE">
-              <GoogleMap
-                mapId="DEMO_MAP_ID"
-                defaultCenter={position}
-                center={position}
-                defaultZoom={15}
-                gestureHandling="cooperative"
-                internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
-                className="w-full h-full min-h-[380px]"
-              >
-                <StoreHQMarker
-                  lat={position.lat}
-                  lng={position.lng}
-                  storeName={settings.store_name}
-                  address={settings.store_address}
-                  hours={settings.store_hours}
-                />
-              </GoogleMap>
-            </APIProvider>
+            <GoogleMap
+              mapId="DEMO_MAP_ID"
+              defaultCenter={position}
+              defaultZoom={15}
+              gestureHandling="cooperative"
+              internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
+              className="w-full h-full min-h-[380px]"
+            >
+              <MapCameraSync lat={position.lat} lng={position.lng} />
+              <StoreHQMarker
+                lat={position.lat}
+                lng={position.lng}
+                storeName={settings.store_name}
+                address={settings.store_address}
+                hours={settings.store_hours}
+              />
+            </GoogleMap>
           ) : (
             <div className="w-full h-full min-h-[380px] flex flex-col items-center justify-center p-8 text-center">
               <MapPin className="w-10 h-10 text-[#9A7B36] mb-3" />

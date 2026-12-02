@@ -29,7 +29,15 @@ function calculateTimeLeft(endIso: string): TimeLeft {
 }
 
 export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }) => {
-  const { categories, settings, rates, addToCart, setSelectedProduct } = useStore();
+  const {
+    categories,
+    settings,
+    rates,
+    addToCart,
+    setSelectedProduct,
+    savedOptions,
+    toggleSavedProduct,
+  } = useStore();
   const [timeLeft, setTimeLeft] = useState<TimeLeft>(() => calculateTimeLeft(flashSaleEnd));
 
   useEffect(() => {
@@ -54,6 +62,7 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
   if (flashItems.length === 0) return null;
 
   const effectiveBcvRate = rates.bcv_rate || settings.bcv_rate;
+  const effectiveBinanceRate = rates.binance_usdt_rate || settings.binance_usdt_rate;
 
   return (
     <section id="ofertas" className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
@@ -84,6 +93,11 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
             categoryName={categoryMap.get(product.category_slug) || product.category_slug}
             currencySymbol={settings.currency_symbol}
             bcvRate={effectiveBcvRate}
+            binanceRate={effectiveBinanceRate}
+            displayCurrency={savedOptions.displayCurrency}
+            compact={savedOptions.gridDensity === 'compact'}
+            isSaved={savedOptions.savedProductIds.includes(product.id)}
+            onToggleSave={toggleSavedProduct}
             onAddToCart={addToCart}
             onSelectProduct={setSelectedProduct}
           />

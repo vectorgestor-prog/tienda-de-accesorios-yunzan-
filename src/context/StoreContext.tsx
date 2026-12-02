@@ -33,6 +33,7 @@ import {
   saveCategoryInFirestore,
   saveProductInFirestore,
   saveSettingsInFirestore,
+  subscribePublicCatalogFromFirestore,
   updateInvoiceStatusInFirestore,
   updateOrderStatusInFirestore,
   upsertCrmCustomerInFirestore,
@@ -42,9 +43,12 @@ import {
   Banner,
   CRMCustomer,
   CartItem,
+  CatalogViewMode,
   Category,
   CompletedTransaction,
+  DisplayCurrency,
   ExchangeRatesSnapshot,
+  GridDensity,
   Invoice,
   InvoiceStatus,
   Order,
@@ -53,7 +57,9 @@ import {
   PaymentMethodId,
   Product,
   Review,
+  SortMode,
   StoreSettings,
+  UserSavedOptions,
 } from '../types';
 import {
   fetchLiveVenezuelaRates,
@@ -71,12 +77,20 @@ import {
 import {
   enqueueOfflineMutation,
   getOfflineOutbox,
+  markProductDeletedByAdmin,
   OfflineMutation,
+  readAdminDeletedProductIds,
+  readCatalogBootstrapped,
+  readKnownRemoteProductIds,
   readOfflineModePref,
   setOfflineOutbox,
+  unmarkProductDeletedByAdmin,
+  writeCatalogBootstrapped,
+  writeKnownRemoteProductIds,
   writeLastSyncTime,
   writeOfflineModePref,
 } from '../utils/offlineSync';
+import { recompressDataUrlIfNeeded } from '../utils/imageCompressor';
 import { sanitizeWorkerVerifyUrl } from '../utils/turnstile';
 
 const STORAGE_KEYS = {
@@ -91,7 +105,166 @@ const STORAGE_KEYS = {
   TRANSACTIONS: 'yunzan_transactions_v2',
   CRM: 'yunzan_crm_v2',
   SETTINGS: 'yunzan_settings_v3',
+  SAVED_OPTIONS: 'yunzan_saved_options_v1',
 };
+
+export const DEFAULT_SAVED_OPTIONS: UserSavedOptions = {
+  displayCurrency: 'USD',
+  defaultCategory: 'all',
+  defaultSort: 'recientes',
+  catalogView: 'grouped',
+  gridDensity: 'comfortable',
+  sidebarPinned: false,
+  savedProductIds: [],
+};
+
+function sanitizeSavedOptions(raw: Partial<UserSavedOptions> | null | undefined): UserSavedOptions {
+  if (!raw || typeof raw !== 'object') return DEFAULT_SAVED_OPTIONS;
+  const validCurrencies: DisplayCurrency[] = ['USD', 'VES_BCV', 'USDT_BINANCE'];
+  const validViews: CatalogViewMode[] = ['grouped', 'grid'];
+  const validDensity: GridDensity[] = ['comfortable', 'compact'];
+  const validSorts: SortMode[] = [
+    'recientes',
+    'relevancia',
+    'menor-precio',
+    'mayor-precio',
+    'mas-vendidos',
+  ];
+
+  return {
+    displayCurrency: validCurrencies.includes(raw.displayCurrency as DisplayCurrency)
+      ? (raw.displayCurrency as DisplayCurrency)
+      : DEFAULT_SAVED_OPTIONS.displayCurrency,
+    defaultCategory:
+      typeof raw.defaultCategory === 'string' && raw.defaultCategory.trim()
+        ? raw.defaultCategory.trim()
+        : DEFAULT_SAVED_OPTIONS.defaultCategory,
+    defaultSort: validSorts.includes(raw.defaultSort as SortMode)
+      ? (raw.defaultSort as SortMode)
+      : DEFAULT_SAVED_OPTIONS.defaultSort,
+    catalogView: validViews.includes(raw.catalogView as CatalogViewMode)
+      ? (raw.catalogView as CatalogViewMode)
+      : DEFAULT_SAVED_OPTIONS.catalogView,
+    gridDensity: validDensity.includes(raw.gridDensity as GridDensity)
+      ? (raw.gridDensity as GridDensity)
+      : DEFAULT_SAVED_OPTIONS.gridDensity,
+    sidebarPinned: Boolean(raw.sidebarPinned),
+    savedProductIds: Array.isArray(raw.savedProductIds)
+      ? Array.from(new Set(raw.savedProductIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)))
+      : [],
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : undefined,
+  };
+}
+
+const SEED_PRODUCT_ID_SET = new Set(SEED_PRODUCTS.map((p) => p.id));
+
+function mergeProductsNonDestructively(params: {
+  remoteProducts: Product[];
+  localProducts: Product[];
+  outbox: OfflineMutation[];
+  adminDeletedIds: Set<string>;
+  knownRemoteIds: Set<string>;
+}): Product[] {
+  const { remoteProducts, localProducts, outbox, adminDeletedIds, knownRemoteIds } = params;
+  const pendingSaves = new Map<string, Product>();
+  const pendingDeletes = new Set<string>();
+  for (const item of outbox) {
+    if (item.kind === 'save_product') {
+      pendingSaves.set(item.entityId, item.payload);
+    } else if (item.kind === 'delete_product') {
+      pendingDeletes.add(item.entityId);
+    }
+  }
+
+  const excludedIds = new Set<string>(adminDeletedIds);
+  for (const id of pendingDeletes) {
+    excludedIds.add(id);
+  }
+
+  const remoteIdSet = new Set(remoteProducts.map((p) => p.id));
+  const mergedMap = new Map<string, Product>();
+
+  // Conservar todo el inventario local que no fue eliminado explícitamente por el administrador
+  for (const localProd of localProducts) {
+    if (!localProd || typeof localProd.id !== 'string') continue;
+    if (excludedIds.has(localProd.id)) continue;
+    const removedByRemoteAdmin =
+      knownRemoteIds.has(localProd.id) &&
+      !remoteIdSet.has(localProd.id) &&
+      !pendingSaves.has(localProd.id);
+    if (!removedByRemoteAdmin) {
+      mergedMap.set(localProd.id, localProd);
+    }
+  }
+
+  // Combinar productos de Firestore: Firestore es autoritativo para artículos sincronizados
+  // (las ediciones pendientes en outbox se aplican en el paso 3).
+  for (const remoteProd of remoteProducts) {
+    if (!remoteProd || typeof remoteProd.id !== 'string') continue;
+    if (excludedIds.has(remoteProd.id)) continue;
+    mergedMap.set(remoteProd.id, remoteProd);
+  }
+
+  // Priorizar cambios pendientes de la cola offline
+  for (const [id, pendingProd] of pendingSaves.entries()) {
+    if (!excludedIds.has(id)) {
+      mergedMap.set(id, pendingProd);
+    }
+  }
+
+  return Array.from(mergedMap.values()).sort((a, b) => {
+    const ta = a.created_at ? Date.parse(a.created_at) : 0;
+    const tb = b.created_at ? Date.parse(b.created_at) : 0;
+    if (tb !== ta) return tb - ta;
+    return a.name.localeCompare(b.name, 'es');
+  });
+}
+
+function mergeRemoteCategoriesWithOutbox(
+  remoteCategories: Category[],
+  outbox: OfflineMutation[]
+): Category[] {
+  const pendingSaves = new Map<string, Category>();
+  const pendingDeletes = new Set<string>();
+  for (const item of outbox) {
+    if (item.kind === 'save_category') {
+      pendingSaves.set(item.entityId, item.payload);
+    } else if (item.kind === 'delete_category') {
+      pendingDeletes.add(item.entityId);
+    }
+  }
+  const map = new Map<string, Category>();
+  for (const c of remoteCategories) {
+    if (!pendingDeletes.has(c.id)) map.set(c.id, c);
+  }
+  for (const [id, c] of pendingSaves.entries()) {
+    if (!pendingDeletes.has(id)) map.set(id, c);
+  }
+  return Array.from(map.values()).sort((a, b) => a.sort_order - b.sort_order);
+}
+
+function mergeRemoteBannersWithOutbox(
+  remoteBanners: Banner[],
+  outbox: OfflineMutation[]
+): Banner[] {
+  const pendingSaves = new Map<string, Banner>();
+  const pendingDeletes = new Set<string>();
+  for (const item of outbox) {
+    if (item.kind === 'save_banner') {
+      pendingSaves.set(item.entityId, item.payload);
+    } else if (item.kind === 'delete_banner') {
+      pendingDeletes.add(item.entityId);
+    }
+  }
+  const map = new Map<string, Banner>();
+  for (const b of remoteBanners) {
+    if (!pendingDeletes.has(b.id)) map.set(b.id, b);
+  }
+  for (const [id, b] of pendingSaves.entries()) {
+    if (!pendingDeletes.has(id)) map.set(id, b);
+  }
+  return Array.from(map.values()).sort((a, b) => a.sort_order - b.sort_order);
+}
 
 function readStorage<T>(key: string, fallback: T): T {
   try {
@@ -193,6 +366,12 @@ interface StoreContextValue {
   seedDemoCatalog: () => Promise<void>;
   importProductsMerge: (incoming: Product[]) => Promise<{ added: number; skipped: number }>;
   refreshData: () => Promise<void>;
+  savedOptions: UserSavedOptions;
+  sidebarOpen: boolean;
+  setSidebarOpen: (open: boolean) => void;
+  saveUserOptions: (next: Partial<UserSavedOptions> | UserSavedOptions) => void;
+  resetUserOptions: () => void;
+  toggleSavedProduct: (productId: string) => void;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -247,12 +426,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [authSession, setAuthSession] = useState<AuthSession | null>(null);
+  const [savedOptions, setSavedOptions] = useState<UserSavedOptions>(() =>
+    sanitizeSavedOptions(readStorage<Partial<UserSavedOptions>>(STORAGE_KEYS.SAVED_OPTIONS, {}))
+  );
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const isLocalHydratedRef = useRef(false);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const syncInFlightRef = useRef<Promise<void> | null>(null);
   const lastRemoteSyncRef = useRef(0);
+  const lastCatalogSnapshotAtRef = useRef(0);
   const bootstrappedRef = useRef(false);
+  const adminDeletedProductIdsRef = useRef<Set<string>>(new Set());
+  const knownRemoteProductIdsRef = useRef<Set<string>>(new Set());
+  const catalogBootstrappedRef = useRef(false);
+  const backfillingLocalProductsRef = useRef(false);
 
   const productsRef = useRef(products);
   productsRef.current = products;
@@ -294,6 +482,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const hydrateAll = async () => {
       try {
+        const rawIdbProducts = await idbGet<Product[]>(STORAGE_KEYS.PRODUCTS);
         const [
           hydratedProducts,
           remoteCache,
@@ -304,8 +493,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           hydratedTransactions,
           hydratedCrm,
           hydratedSettings,
+          hydratedSavedOptions,
           offlinePref,
           outbox,
+          deletedIdsList,
+          knownRemoteList,
+          bootstrappedFlag,
         ] = await Promise.all([
           hydrateLocalArray<Product>(
             STORAGE_KEYS.PRODUCTS,
@@ -324,18 +517,49 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ),
           hydrateLocalArray<CRMCustomer>(STORAGE_KEYS.CRM, [], SEED_CRM_CUSTOMERS),
           hydrateLocalObject<StoreSettings>(STORAGE_KEYS.SETTINGS, [], DEFAULT_SETTINGS),
+          idbGet<Partial<UserSavedOptions>>(STORAGE_KEYS.SAVED_OPTIONS),
           readOfflineModePref(),
           getOfflineOutbox(),
+          readAdminDeletedProductIds(),
+          readKnownRemoteProductIds(),
+          readCatalogBootstrapped(),
         ]);
 
         if (cancelled) return;
 
-        const baseProducts =
-          hydratedProducts.length > 0
-            ? hydratedProducts
-            : Array.isArray(remoteCache) && remoteCache.length > 0
-            ? remoteCache
-            : SEED_PRODUCTS;
+        const deletedSet = new Set(deletedIdsList);
+        for (const item of outbox) {
+          if (item.kind === 'delete_product') {
+            deletedSet.add(item.entityId);
+          }
+        }
+        adminDeletedProductIdsRef.current = deletedSet;
+        knownRemoteProductIdsRef.current = new Set(knownRemoteList);
+        catalogBootstrappedRef.current = bootstrappedFlag;
+        if (bootstrappedFlag) {
+          bootstrappedRef.current = true;
+        }
+
+        const adminEmptiedCatalog =
+          Array.isArray(rawIdbProducts) &&
+          rawIdbProducts.length === 0 &&
+          (bootstrappedFlag || deletedSet.size > 0);
+
+        const rawBaseProducts = adminEmptiedCatalog
+          ? []
+          : hydratedProducts.length > 0
+          ? hydratedProducts
+          : Array.isArray(remoteCache) && remoteCache.length > 0
+          ? remoteCache
+          : SEED_PRODUCTS;
+
+        const baseProducts = mergeProductsNonDestructively({
+          remoteProducts: [],
+          localProducts: rawBaseProducts,
+          outbox,
+          adminDeletedIds: deletedSet,
+          knownRemoteIds: new Set<string>(),
+        });
 
         setProducts(baseProducts);
         setCategories(hydratedCategories);
@@ -351,6 +575,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             ? hydratedSettings.payment_methods
             : DEFAULT_PAYMENT_METHODS,
         });
+
+        const localOpt = sanitizeSavedOptions(
+          readStorage<Partial<UserSavedOptions>>(STORAGE_KEYS.SAVED_OPTIONS, {})
+        );
+        const idbOpt = sanitizeSavedOptions(hydratedSavedOptions);
+        const localTime = localOpt.updatedAt ? Date.parse(localOpt.updatedAt) : 0;
+        const idbTime = idbOpt.updatedAt ? Date.parse(idbOpt.updatedAt) : 0;
+        setSavedOptions(idbTime > localTime ? idbOpt : localOpt);
+
         setOfflineModeEnabled(offlinePref);
         offlineModeRef.current = offlinePref;
         setPendingSyncCount(outbox.length);
@@ -372,7 +605,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   useEffect(() => {
     if (isLocalHydratedRef.current) {
       void persistLocalCollection(STORAGE_KEYS.PRODUCTS, products);
-      void idbSet(STORAGE_KEYS.REMOTE_PRODUCTS_CACHE, products);
     }
   }, [products]);
 
@@ -418,10 +650,99 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [settings]);
 
+  useEffect(() => {
+    if (isLocalHydratedRef.current) {
+      writeStorage(STORAGE_KEYS.SAVED_OPTIONS, savedOptions);
+      void idbSet(STORAGE_KEYS.SAVED_OPTIONS, savedOptions);
+    }
+  }, [savedOptions]);
+
   const queueMutation = useCallback(async (mutation: OfflineMutation) => {
     const next = await enqueueOfflineMutation(mutation);
     setPendingSyncCount(next.length);
   }, []);
+
+  const applyRemoteProductsSync = useCallback(
+    async (remoteProducts: Product[], allowAdminBackfill: boolean) => {
+      const outbox = await getOfflineOutbox();
+      let localBase = productsRef.current;
+
+      if (!isLocalHydratedRef.current) {
+        const [idbProds, deletedList, knownList] = await Promise.all([
+          idbGet<Product[]>(STORAGE_KEYS.PRODUCTS),
+          readAdminDeletedProductIds(),
+          readKnownRemoteProductIds(),
+        ]);
+        if (Array.isArray(idbProds) && idbProds.length > 0) {
+          localBase = idbProds;
+        }
+        for (const id of deletedList) {
+          adminDeletedProductIdsRef.current.add(id);
+        }
+        if (knownRemoteProductIdsRef.current.size === 0 && knownList.length > 0) {
+          knownRemoteProductIdsRef.current = new Set(knownList);
+        }
+      }
+
+      const mergedProducts = mergeProductsNonDestructively({
+        remoteProducts,
+        localProducts: localBase,
+        outbox,
+        adminDeletedIds: adminDeletedProductIdsRef.current,
+        knownRemoteIds: knownRemoteProductIdsRef.current,
+      });
+
+      const remoteIdSet = new Set(remoteProducts.map((p) => p.id));
+      if (remoteProducts.length > 0 || knownRemoteProductIdsRef.current.size > 0) {
+        knownRemoteProductIdsRef.current = remoteIdSet;
+        void writeKnownRemoteProductIds(Array.from(remoteIdSet));
+      }
+      if (remoteProducts.length > 0 && !catalogBootstrappedRef.current) {
+        catalogBootstrappedRef.current = true;
+        bootstrappedRef.current = true;
+        void writeCatalogBootstrapped(true);
+      }
+
+      setProducts(mergedProducts);
+
+      // Si el administrador inicia sesión y existen productos locales previos no subidos a Firestore,
+      // respaldarlos automáticamente sin eliminar nada existente.
+      if (
+        allowAdminBackfill &&
+        !backfillingLocalProductsRef.current &&
+        isOnlineRef.current &&
+        !offlineModeRef.current &&
+        auth.currentUser &&
+        authSessionRef.current?.role === 'admin'
+      ) {
+        const outboxIds = new Set(outbox.map((m) => m.entityId));
+        const toBackfill = mergedProducts.filter(
+          (p) =>
+            !remoteIdSet.has(p.id) &&
+            !adminDeletedProductIdsRef.current.has(p.id) &&
+            !outboxIds.has(p.id) &&
+            (!SEED_PRODUCT_ID_SET.has(p.id) || remoteProducts.length === 0)
+        );
+        if (toBackfill.length > 0) {
+          backfillingLocalProductsRef.current = true;
+          try {
+            for (const prod of toBackfill) {
+              await saveProductInFirestore(prod);
+              knownRemoteProductIdsRef.current.add(prod.id);
+            }
+            await writeKnownRemoteProductIds(Array.from(knownRemoteProductIdsRef.current));
+          } catch (err) {
+            if (!isOfflineNetworkError(err)) {
+              console.error('Error respaldando inventario local en Firestore:', err);
+            }
+          } finally {
+            backfillingLocalProductsRef.current = false;
+          }
+        }
+      }
+    },
+    []
+  );
 
   const refreshData = useCallback(async () => {
     if (!isOnlineRef.current || offlineModeRef.current) {
@@ -434,60 +755,46 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const run = (async () => {
       try {
         const outbox = await getOfflineOutbox();
-        const pendingProductSaves = new Map<string, Product>();
-        const pendingProductDeletes = new Set<string>();
-        for (const item of outbox) {
-          if (item.kind === 'save_product') {
-            pendingProductSaves.set(item.entityId, item.payload);
-          } else if (item.kind === 'delete_product') {
-            pendingProductDeletes.add(item.entityId);
-          }
-        }
-
         let publicCatalog = await fetchPublicCatalogFromFirestore();
 
-        // Inicialización automática de catálogo semilla la primera vez que un admin autenticado conecta
+        // Inicialización automática de catálogo semilla solo la primera vez si Firestore aún no fue inicializado
         const currentUser = auth.currentUser;
         const currentSession = authSessionRef.current;
+        const onlyDefaultSeedsLocal =
+          productsRef.current.length === 0 ||
+          (productsRef.current.every((p) => SEED_PRODUCT_ID_SET.has(p.id)) &&
+            publicCatalog.categories.length === 0);
         if (
           publicCatalog.products.length === 0 &&
+          adminDeletedProductIdsRef.current.size === 0 &&
           currentUser &&
           currentSession?.role === 'admin' &&
           !bootstrappedRef.current &&
-          outbox.length === 0
+          !catalogBootstrappedRef.current &&
+          outbox.length === 0 &&
+          onlyDefaultSeedsLocal
         ) {
           bootstrappedRef.current = true;
-          await bootstrapFirestoreCatalog(settingsRef.current);
+          catalogBootstrappedRef.current = true;
+          void writeCatalogBootstrapped(true);
+          await bootstrapFirestoreCatalog(settingsRef.current, {
+            deletedProductIds: adminDeletedProductIdsRef.current,
+          });
           publicCatalog = await fetchPublicCatalogFromFirestore();
         }
 
-        if (publicCatalog.products.length > 0) {
-          const mergedMap = new Map<string, Product>();
-          for (const p of publicCatalog.products) {
-            if (!pendingProductDeletes.has(p.id)) {
-              mergedMap.set(p.id, p);
-            }
-          }
-          for (const [id, p] of pendingProductSaves.entries()) {
-            if (!pendingProductDeletes.has(id)) {
-              mergedMap.set(id, p);
-            }
-          }
-          const mergedList = Array.from(mergedMap.values()).sort((a, b) => {
-            const ta = a.created_at ? Date.parse(a.created_at) : 0;
-            const tb = b.created_at ? Date.parse(b.created_at) : 0;
-            return tb - ta;
-          });
-          setProducts(mergedList);
-          void idbSet(STORAGE_KEYS.REMOTE_PRODUCTS_CACHE, mergedList);
+        await applyRemoteProductsSync(publicCatalog.products, true);
+
+        const mergedCategories = mergeRemoteCategoriesWithOutbox(publicCatalog.categories, outbox);
+        if (mergedCategories.length > 0) {
+          setCategories(mergedCategories);
         }
 
-        if (publicCatalog.categories.length > 0) {
-          setCategories(publicCatalog.categories);
+        const mergedBanners = mergeRemoteBannersWithOutbox(publicCatalog.banners, outbox);
+        if (mergedBanners.length > 0) {
+          setBanners(mergedBanners);
         }
-        if (publicCatalog.banners.length > 0) {
-          setBanners(publicCatalog.banners);
-        }
+
         if (publicCatalog.reviews.length > 0) {
           setReviews(publicCatalog.reviews);
         }
@@ -529,7 +836,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     refreshInFlightRef.current = run;
     return run;
-  }, []);
+  }, [applyRemoteProductsSync]);
 
   const syncPendingChanges = useCallback(async () => {
     if (!isOnlineRef.current || offlineModeRef.current) return;
@@ -564,9 +871,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             switch (item.kind) {
               case 'save_product':
                 await saveProductInFirestore(item.payload);
+                adminDeletedProductIdsRef.current.delete(item.entityId);
+                knownRemoteProductIdsRef.current.add(item.entityId);
+                void unmarkProductDeletedByAdmin(item.entityId);
+                void writeKnownRemoteProductIds(Array.from(knownRemoteProductIdsRef.current));
                 break;
               case 'delete_product':
                 await deleteProductInFirestore(item.entityId);
+                adminDeletedProductIdsRef.current.add(item.entityId);
+                knownRemoteProductIdsRef.current.delete(item.entityId);
+                void markProductDeletedByAdmin(item.entityId);
+                void writeKnownRemoteProductIds(Array.from(knownRemoteProductIdsRef.current));
                 break;
               case 'save_category':
                 await saveCategoryInFirestore(item.payload);
@@ -693,12 +1008,74 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [effectiveOffline, refreshData, syncPendingChanges]);
 
+  // Suscripción en tiempo real al catálogo público para visibilidad automática en PC, Mac, Android, iPhone y PWA
+  useEffect(() => {
+    if (effectiveOffline) return;
+    let cancelled = false;
+
+    const unsubscribe = subscribePublicCatalogFromFirestore({
+      onProducts: (remoteProducts) => {
+        if (cancelled) return;
+        lastCatalogSnapshotAtRef.current = Date.now();
+        void applyRemoteProductsSync(remoteProducts, true);
+      },
+      onCategories: (remoteCategories) => {
+        void getOfflineOutbox().then((outbox) => {
+          if (cancelled) return;
+          lastCatalogSnapshotAtRef.current = Date.now();
+          const merged = mergeRemoteCategoriesWithOutbox(remoteCategories, outbox);
+          if (merged.length > 0) {
+            setCategories(merged);
+          }
+        });
+      },
+      onBanners: (remoteBanners) => {
+        void getOfflineOutbox().then((outbox) => {
+          if (cancelled) return;
+          lastCatalogSnapshotAtRef.current = Date.now();
+          const merged = mergeRemoteBannersWithOutbox(remoteBanners, outbox);
+          if (merged.length > 0) {
+            setBanners(merged);
+          }
+        });
+      },
+      onReviews: (remoteReviews) => {
+        if (!cancelled && remoteReviews.length > 0) {
+          setReviews(remoteReviews);
+        }
+      },
+      onSettings: (remoteSettings) => {
+        if (cancelled) return;
+        setSettings((prev) => ({
+          ...DEFAULT_SETTINGS,
+          ...prev,
+          ...remoteSettings,
+          payment_methods: Array.isArray(remoteSettings.payment_methods)
+            ? remoteSettings.payment_methods
+            : prev.payment_methods || DEFAULT_PAYMENT_METHODS,
+        }));
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [effectiveOffline, applyRemoteProductsSync]);
+
   useEffect(() => {
     const syncIfVisible = () => {
       if (document.visibilityState !== 'visible') return;
       if (!isOnlineRef.current || offlineModeRef.current) return;
-      if (Date.now() - lastRemoteSyncRef.current >= 20000) {
+      const now = Date.now();
+      // Evitar lecturas repetidas si el listener en tiempo real recibió datos recientemente
+      if (
+        now - lastRemoteSyncRef.current >= 60000 &&
+        now - lastCatalogSnapshotAtRef.current >= 60000
+      ) {
         void syncPendingChanges().then(() => refreshData());
+      } else if (now - lastRemoteSyncRef.current >= 60000) {
+        void syncPendingChanges();
       }
     };
     document.addEventListener('visibilitychange', syncIfVisible);
@@ -1157,25 +1534,45 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? productsRef.current.find((p) => p.id === product.id)
         : undefined;
       const nowIso = new Date().toISOString();
-      const targetId =
+      const rawId =
         product.id || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const targetId =
+        rawId.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').slice(0, 128) ||
+        `prod-${Date.now()}`;
+
+      const rawImages = (Array.isArray(product.images) ? product.images : [])
+        .filter((img): img is string => typeof img === 'string' && img.trim().length > 0)
+        .slice(0, 6);
+      const optimizedImages = await Promise.all(
+        rawImages.map((img) => recompressDataUrlIfNeeded(img.trim(), 120_000))
+      );
+
+      const safeColors = (Array.isArray(product.variants?.colors) ? product.variants.colors : [])
+        .map((c) => String(c || '').trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, 30);
+      const safeSizes = (Array.isArray(product.variants?.sizes) ? product.variants.sizes : [])
+        .map((s) => String(s || '').trim().slice(0, 80))
+        .filter(Boolean)
+        .slice(0, 30);
 
       const nextProduct: Product = {
         id: targetId,
-        name: String(product.name || '').trim(),
-        slug: String(product.slug || '').trim() || targetId,
-        description: String(product.description || '').trim(),
-        category_slug:
+        name: String(product.name || '').trim().slice(0, 200),
+        slug: (String(product.slug || '').trim() || targetId).slice(0, 200),
+        description: String(product.description || '').trim().slice(0, 4000),
+        category_slug: (
           String(product.category_slug || '').trim() ||
           categories[0]?.slug ||
-          'pelucas-naturales',
+          'pelucas-naturales'
+        ).slice(0, 120),
         price: Number.isFinite(Number(product.price)) ? Math.max(0, Number(product.price)) : 0,
         sale_price: normalizedSalePrice,
         stock: Math.max(0, Math.floor(Number(product.stock) || 0)),
-        images: Array.isArray(product.images) ? product.images.slice(0, 6) : [],
+        images: optimizedImages,
         variants: {
-          colors: Array.isArray(product.variants?.colors) ? product.variants.colors : [],
-          sizes: Array.isArray(product.variants?.sizes) ? product.variants.sizes : [],
+          colors: safeColors,
+          sizes: safeSizes,
         },
         featured: Boolean(product.featured),
         best_seller: Boolean(product.best_seller),
@@ -1186,6 +1583,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updated_at: nowIso,
       };
 
+      adminDeletedProductIdsRef.current.delete(targetId);
+      void unmarkProductDeletedByAdmin(targetId);
+
+      const previousProductsSnapshot = productsRef.current;
+
       // Actualización optimista inmediata en catálogo, caché local y detalle abierto
       setProducts((prev) => {
         const existsInList = prev.some((p) => p.id === targetId);
@@ -1193,7 +1595,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ? prev.map((p) => (p.id === targetId ? nextProduct : p))
           : [nextProduct, ...prev];
         void persistLocalCollection(STORAGE_KEYS.PRODUCTS, updatedList);
-        void idbSet(STORAGE_KEYS.REMOTE_PRODUCTS_CACHE, updatedList);
         return updatedList;
       });
 
@@ -1209,9 +1610,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ) {
         try {
           await saveProductInFirestore(nextProduct);
+          knownRemoteProductIdsRef.current.add(targetId);
+          void writeKnownRemoteProductIds(Array.from(knownRemoteProductIdsRef.current));
           return;
         } catch (err) {
           if (!isOfflineNetworkError(err)) {
+            setProducts(previousProductsSnapshot);
+            void persistLocalCollection(STORAGE_KEYS.PRODUCTS, previousProductsSnapshot);
             throw err;
           }
         }
@@ -1230,14 +1635,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const deleteProduct = useCallback(
     async (id: string) => {
+      if (authSessionRef.current?.role !== 'admin') {
+        throw new Error('Solo el administrador puede eliminar productos del inventario.');
+      }
+
+      adminDeletedProductIdsRef.current.add(id);
+      knownRemoteProductIdsRef.current.delete(id);
+      await Promise.all([
+        markProductDeletedByAdmin(id),
+        writeKnownRemoteProductIds(Array.from(knownRemoteProductIdsRef.current)),
+      ]);
+
       setProducts((prev) => {
         const nextList = prev.filter((p) => p.id !== id);
         void persistLocalCollection(STORAGE_KEYS.PRODUCTS, nextList);
-        void idbSet(STORAGE_KEYS.REMOTE_PRODUCTS_CACHE, nextList);
         return nextList;
       });
       setCart((prev) => prev.filter((item) => item.product.id !== id));
       setSelectedProduct((prev) => (prev?.id === id ? null : prev));
+      setSavedOptions((prev) => {
+        if (!prev.savedProductIds.includes(id)) return prev;
+        const updated = sanitizeSavedOptions({
+          ...prev,
+          savedProductIds: prev.savedProductIds.filter((pid) => pid !== id),
+          updatedAt: new Date().toISOString(),
+        });
+        writeStorage(STORAGE_KEYS.SAVED_OPTIONS, updated);
+        void idbSet(STORAGE_KEYS.SAVED_OPTIONS, updated);
+        return updated;
+      });
 
       if (
         isOnlineRef.current &&
@@ -1338,14 +1764,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const saveBanner = useCallback(
     async (banner: Omit<Banner, 'id'> & { id?: string }) => {
-      const targetId = banner.id || `ban-${Date.now()}`;
+      const targetId =
+        (banner.id || `ban-${Date.now()}`)
+          .replace(/[^a-zA-Z0-9_-]/g, '-')
+          .replace(/-+/g, '-')
+          .slice(0, 128) || `ban-${Date.now()}`;
+      const optimizedImageUrl = banner.image_url.trim()
+        ? await recompressDataUrlIfNeeded(banner.image_url.trim(), 210_000)
+        : '';
       const nextBan: Banner = {
         id: targetId,
-        title: banner.title.trim(),
-        subtitle: banner.subtitle.trim(),
-        cta_text: banner.cta_text.trim() || 'Explorar',
-        cta_link: banner.cta_link.trim() || '#catalogo',
-        image_url: banner.image_url.trim(),
+        title: banner.title.trim().slice(0, 200),
+        subtitle: banner.subtitle.trim().slice(0, 400),
+        cta_text: (banner.cta_text.trim() || 'Explorar').slice(0, 80),
+        cta_link: (banner.cta_link.trim() || '#catalogo').slice(0, 300),
+        image_url: optimizedImageUrl,
         sort_order: Math.max(1, Number(banner.sort_order) || 1),
         active: banner.active !== false,
       };
@@ -1719,19 +2152,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const seedDemoCatalog = useCallback(async () => {
+    if (authSessionRef.current?.role !== 'admin') return;
+
     const existingIds = new Set(productsRef.current.map((p) => p.id));
     const missingSeed = SEED_PRODUCTS.filter((p) => !existingIds.has(p.id));
+    for (const p of missingSeed) {
+      adminDeletedProductIdsRef.current.delete(p.id);
+      void unmarkProductDeletedByAdmin(p.id);
+    }
     if (missingSeed.length > 0) {
       setProducts((prev) => [...prev, ...missingSeed]);
     }
 
+    catalogBootstrappedRef.current = true;
+    bootstrappedRef.current = true;
+    void writeCatalogBootstrapped(true);
+
     if (
       isOnlineRef.current &&
       !offlineModeRef.current &&
-      auth.currentUser &&
-      authSessionRef.current?.role === 'admin'
+      auth.currentUser
     ) {
-      await bootstrapFirestoreCatalog(settingsRef.current);
+      await bootstrapFirestoreCatalog(settingsRef.current, {
+        includeDeletedSeeds: true,
+      });
       await refreshData();
     }
   }, [refreshData]);
@@ -1768,12 +2212,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
         existingSlugs.add(safeSlug);
 
+        const rawImages = Array.isArray(raw.images)
+          ? raw.images.filter((u): u is string => typeof u === 'string' && u.trim().length > 0).slice(0, 6)
+          : [];
+        const optimizedImages = await Promise.all(
+          rawImages.map((u) => recompressDataUrlIfNeeded(u.trim(), 120_000))
+        );
+        const rawId =
+          raw.id || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const safeId =
+          rawId.replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-').slice(0, 128) ||
+          `prod-${Date.now()}`;
+
         toAdd.push({
-          id: raw.id || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-          name: raw.name.trim(),
-          slug: safeSlug,
-          description: String(raw.description || ''),
-          category_slug: String(raw.category_slug || categories[0]?.slug || 'pelucas-naturales'),
+          id: safeId,
+          name: raw.name.trim().slice(0, 200),
+          slug: safeSlug.slice(0, 200),
+          description: String(raw.description || '').slice(0, 4000),
+          category_slug: String(
+            raw.category_slug || categories[0]?.slug || 'pelucas-naturales'
+          ).slice(0, 120),
           price: Math.max(0, Number(raw.price) || 0),
           sale_price:
             raw.sale_price !== null &&
@@ -1782,12 +2240,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               ? Number(raw.sale_price)
               : null,
           stock: Math.max(0, Math.floor(Number(raw.stock) || 0)),
-          images: Array.isArray(raw.images)
-            ? raw.images.filter((u) => typeof u === 'string').slice(0, 6)
-            : [],
+          images: optimizedImages,
           variants: {
-            colors: Array.isArray(raw.variants?.colors) ? raw.variants.colors : [],
-            sizes: Array.isArray(raw.variants?.sizes) ? raw.variants.sizes : [],
+            colors: Array.isArray(raw.variants?.colors)
+              ? raw.variants.colors.map((c) => String(c || '').trim().slice(0, 80)).filter(Boolean).slice(0, 30)
+              : [],
+            sizes: Array.isArray(raw.variants?.sizes)
+              ? raw.variants.sizes.map((s) => String(s || '').trim().slice(0, 80)).filter(Boolean).slice(0, 30)
+              : [],
           },
           featured: Boolean(raw.featured),
           best_seller: Boolean(raw.best_seller),
@@ -1803,6 +2263,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return { added: 0, skipped };
       }
 
+      for (const prod of toAdd) {
+        adminDeletedProductIdsRef.current.delete(prod.id);
+        void unmarkProductDeletedByAdmin(prod.id);
+      }
+
       setProducts((prev) => [...toAdd, ...prev]);
 
       for (const prod of toAdd) {
@@ -1814,6 +2279,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ) {
           try {
             await saveProductInFirestore(prod);
+            knownRemoteProductIdsRef.current.add(prod.id);
+            void writeKnownRemoteProductIds(Array.from(knownRemoteProductIdsRef.current));
             continue;
           } catch (err) {
             if (!isOfflineNetworkError(err)) throw err;
@@ -1832,6 +2299,47 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     [categories, queueMutation]
   );
+
+  const saveUserOptions = useCallback((next: Partial<UserSavedOptions> | UserSavedOptions) => {
+    setSavedOptions((prev) => {
+      const updated = sanitizeSavedOptions({
+        ...prev,
+        ...next,
+        updatedAt: new Date().toISOString(),
+      });
+      writeStorage(STORAGE_KEYS.SAVED_OPTIONS, updated);
+      void idbSet(STORAGE_KEYS.SAVED_OPTIONS, updated);
+      return updated;
+    });
+  }, []);
+
+  const resetUserOptions = useCallback(() => {
+    const resetVal: UserSavedOptions = {
+      ...DEFAULT_SAVED_OPTIONS,
+      updatedAt: new Date().toISOString(),
+    };
+    setSavedOptions(resetVal);
+    writeStorage(STORAGE_KEYS.SAVED_OPTIONS, resetVal);
+    void idbSet(STORAGE_KEYS.SAVED_OPTIONS, resetVal);
+  }, []);
+
+  const toggleSavedProduct = useCallback((productId: string) => {
+    if (!productId) return;
+    setSavedOptions((prev) => {
+      const exists = prev.savedProductIds.includes(productId);
+      const nextIds = exists
+        ? prev.savedProductIds.filter((id) => id !== productId)
+        : [productId, ...prev.savedProductIds];
+      const updated = sanitizeSavedOptions({
+        ...prev,
+        savedProductIds: nextIds,
+        updatedAt: new Date().toISOString(),
+      });
+      writeStorage(STORAGE_KEYS.SAVED_OPTIONS, updated);
+      void idbSet(STORAGE_KEYS.SAVED_OPTIONS, updated);
+      return updated;
+    });
+  }, []);
 
   const contextValue = useMemo<StoreContextValue>(
     () => ({
@@ -1885,6 +2393,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       seedDemoCatalog,
       importProductsMerge,
       refreshData,
+      savedOptions,
+      sidebarOpen,
+      setSidebarOpen,
+      saveUserOptions,
+      resetUserOptions,
+      toggleSavedProduct,
     }),
     [
       isLoading,
@@ -1934,6 +2448,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       seedDemoCatalog,
       importProductsMerge,
       refreshData,
+      savedOptions,
+      sidebarOpen,
+      saveUserOptions,
+      resetUserOptions,
+      toggleSavedProduct,
     ]
   );
 

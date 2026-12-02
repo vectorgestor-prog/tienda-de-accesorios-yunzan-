@@ -261,3 +261,25 @@ export interface AuthSession {
   fullName: string;
   role: UserRole;
 }
+
+export type DisplayCurrency = 'USD' | 'VES_BCV' | 'USDT_BINANCE';
+export type CatalogViewMode = 'grouped' | 'grid';
+export type GridDensity = 'comfortable' | 'compact';
+export type SortMode =
+  | 'recientes'
+  | 'relevancia'
+  | 'menor-precio'
+  | 'mayor-precio'
+  | 'mas-vendidos';
+
+export interface UserSavedOptions {
+  displayCurrency: DisplayCurrency;
+  defaultCategory: string;
+  defaultSort: SortMode;
+  catalogView: CatalogViewMode;
+  gridDensity: GridDensity;
+  sidebarPinned: boolean;
+  savedProductIds: string[];
+  updatedAt?: string;
+}
+

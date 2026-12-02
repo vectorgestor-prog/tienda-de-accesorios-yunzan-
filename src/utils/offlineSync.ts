@@ -14,6 +14,9 @@ import {
 const OUTBOX_KEY = 'yunzan_offline_outbox_v1';
 const OFFLINE_MODE_KEY = 'yunzan_offline_mode_pref_v1';
 const LAST_SYNC_KEY = 'yunzan_last_sync_v1';
+const ADMIN_DELETED_PRODUCTS_KEY = 'yunzan_admin_deleted_products_v1';
+const KNOWN_REMOTE_PRODUCTS_KEY = 'yunzan_known_remote_products_v1';
+const CATALOG_BOOTSTRAPPED_KEY = 'yunzan_catalog_bootstrapped_v1';
 
 export type OfflineMutation =
   | { id: string; kind: 'save_product'; entityId: string; payload: Product; createdAt: number }
@@ -128,4 +131,46 @@ export async function readLastSyncTime(): Promise<string | null> {
 
 export async function writeLastSyncTime(iso: string): Promise<void> {
   await idbSet(LAST_SYNC_KEY, iso);
+}
+
+export async function readAdminDeletedProductIds(): Promise<string[]> {
+  const val = await idbGet<string[]>(ADMIN_DELETED_PRODUCTS_KEY);
+  return Array.isArray(val) ? val.filter((id): id is string => typeof id === 'string') : [];
+}
+
+export async function markProductDeletedByAdmin(id: string): Promise<string[]> {
+  const current = await readAdminDeletedProductIds();
+  if (!current.includes(id)) {
+    const next = [...current, id];
+    await idbSet(ADMIN_DELETED_PRODUCTS_KEY, next);
+    return next;
+  }
+  return current;
+}
+
+export async function unmarkProductDeletedByAdmin(id: string): Promise<string[]> {
+  const current = await readAdminDeletedProductIds();
+  if (!current.includes(id)) return current;
+  const next = current.filter((item) => item !== id);
+  await idbSet(ADMIN_DELETED_PRODUCTS_KEY, next);
+  return next;
+}
+
+export async function readKnownRemoteProductIds(): Promise<string[]> {
+  const val = await idbGet<string[]>(KNOWN_REMOTE_PRODUCTS_KEY);
+  return Array.isArray(val) ? val.filter((id): id is string => typeof id === 'string') : [];
+}
+
+export async function writeKnownRemoteProductIds(ids: string[]): Promise<void> {
+  const unique = Array.from(new Set(ids.filter((id) => typeof id === 'string' && id.length > 0)));
+  await idbSet(KNOWN_REMOTE_PRODUCTS_KEY, unique);
+}
+
+export async function readCatalogBootstrapped(): Promise<boolean> {
+  const val = await idbGet<boolean>(CATALOG_BOOTSTRAPPED_KEY);
+  return Boolean(val);
+}
+
+export async function writeCatalogBootstrapped(bootstrapped: boolean): Promise<void> {
+  await idbSet(CATALOG_BOOTSTRAPPED_KEY, Boolean(bootstrapped));
 }

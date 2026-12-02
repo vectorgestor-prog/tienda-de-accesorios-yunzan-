@@ -20,6 +20,7 @@ import {
 import firebaseConfig from '../../firebase-applet-config.json';
 
 export const ADMIN_BOOTSTRAP_EMAIL = 'vectorgestor@gmail.com';
+export const ADMIN_BOOTSTRAP_UIDS = ['mmdcYJHhLcYVzJ1RQOZsvv6fv0N2'] as const;
 
 const app = initializeApp(firebaseConfig);
 
@@ -103,6 +104,9 @@ export async function testConnection(): Promise<void> {
 void testConnection();
 
 export async function resolveUserRole(user: FirebaseUser): Promise<'admin' | 'customer'> {
+  if (ADMIN_BOOTSTRAP_UIDS.includes(user.uid as (typeof ADMIN_BOOTSTRAP_UIDS)[number])) {
+    return 'admin';
+  }
   const emailLower = (user.email || '').trim().toLowerCase();
   if (user.emailVerified && emailLower === ADMIN_BOOTSTRAP_EMAIL) {
     return 'admin';

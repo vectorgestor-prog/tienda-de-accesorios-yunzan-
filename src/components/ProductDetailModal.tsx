@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Minus, Plus, ShoppingBag, X, ZoomIn } from 'lucide-react';
+import { Check, Heart, Minus, Plus, ShoppingBag, X, ZoomIn } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
   formatMoney,
@@ -10,7 +10,16 @@ import {
 } from '../utils/formatters';
 
 export const ProductDetailModal: React.FC = () => {
-  const { selectedProduct, setSelectedProduct, products, addToCart, settings, rates } = useStore();
+  const {
+    selectedProduct,
+    setSelectedProduct,
+    products,
+    addToCart,
+    settings,
+    rates,
+    savedOptions,
+    toggleSavedProduct,
+  } = useStore();
   const [activeImgIdx, setActiveImgIdx] = useState(0);
   const [selectedColor, setSelectedColor] = useState('');
   const [selectedSize, setSelectedSize] = useState('');
@@ -51,6 +60,17 @@ export const ProductDetailModal: React.FC = () => {
     setZoomOrigin(`${x.toFixed(1)}% ${y.toFixed(1)}%`);
   };
 
+  const effectiveBcv = rates.bcv_rate || settings.bcv_rate;
+  const effectiveBinance = rates.binance_usdt_rate || settings.binance_usdt_rate;
+  const isSaved = savedOptions.savedProductIds.includes(selectedProduct.id);
+
+  const primaryModalPrice =
+    savedOptions.displayCurrency === 'VES_BCV'
+      ? formatVes(activePrice, effectiveBcv)
+      : savedOptions.displayCurrency === 'USDT_BINANCE'
+      ? formatUsdt(activePrice)
+      : formatMoney(activePrice, settings.currency_symbol);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto"
@@ -83,6 +103,7 @@ export const ProductDetailModal: React.FC = () => {
                   src={currentImage}
                   alt={selectedProduct.name}
                   referrerPolicy="no-referrer"
+                  decoding="async"
                   style={{
                     transformOrigin: zoomOrigin,
                     transform: zoomed ? 'scale(1.85)' : 'scale(1)',
@@ -119,6 +140,8 @@ export const ProductDetailModal: React.FC = () => {
                           src={clean}
                           alt={`${selectedProduct.name} vista ${i + 1}`}
                           referrerPolicy="no-referrer"
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-full object-cover"
                         />
                       )}
@@ -132,7 +155,7 @@ export const ProductDetailModal: React.FC = () => {
           {/* Right: Purchase Module */}
           <div className="md:col-span-6 p-6 sm:p-8 flex flex-col justify-between gap-6">
             <div>
-              <div className="flex items-center gap-2 text-xs text-[#18181B]/60 uppercase tracking-wider">
+              <div className="flex items-center gap-2 text-xs text-[#18181B]/60 uppercase tracking-wider pr-8">
                 <span>{selectedProduct.category_slug}</span>
                 <span aria-hidden="true">·</span>
                 <span className="tabular-nums">
@@ -148,15 +171,31 @@ export const ProductDetailModal: React.FC = () => {
                 )}
               </div>
 
-              <h2 className="mt-2 font-serif text-2xl sm:text-3xl font-semibold text-[#18181B] leading-tight">
-                {selectedProduct.name}
-              </h2>
+              <div className="mt-2 flex items-start justify-between gap-3">
+                <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B] leading-tight">
+                  {selectedProduct.name}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => toggleSavedProduct(selectedProduct.id)}
+                  aria-label={isSaved ? 'Quitar de guardados' : 'Guardar producto'}
+                  aria-pressed={isSaved}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    isSaved
+                      ? 'bg-[#18181B] text-[#C9A962] border-[#18181B]'
+                      : 'bg-white text-[#18181B]/80 border-[#18181B]/15 hover:border-[#C9A962]'
+                  }`}
+                >
+                  <Heart className={`w-3.5 h-3.5 ${isSaved ? 'fill-[#C9A962]' : ''}`} />
+                  <span>{isSaved ? 'Guardado' : 'Guardar'}</span>
+                </button>
+              </div>
 
               <div className="mt-4 flex items-baseline gap-3">
                 <span className="text-2xl font-bold text-[#18181B] tabular-nums">
-                  {formatMoney(activePrice, settings.currency_symbol)}
+                  {primaryModalPrice}
                 </span>
-                {discount > 0 && (
+                {discount > 0 && savedOptions.displayCurrency === 'USD' && (
                   <>
                     <span className="text-sm text-[#18181B]/45 line-through tabular-nums">
                       {formatMoney(selectedProduct.price, settings.currency_symbol)}
@@ -166,13 +205,20 @@ export const ProductDetailModal: React.FC = () => {
                 )}
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-mono tabular-nums text-[#18181B]/65">
+                {savedOptions.displayCurrency !== 'USD' && (
+                  <>
+                    <span>
+                      USD: <strong>{formatMoney(activePrice, settings.currency_symbol)}</strong>
+                    </span>
+                    <span aria-hidden="true">·</span>
+                  </>
+                )}
                 <span>
-                  BCV: <strong>{formatVes(activePrice, rates.bcv_rate || settings.bcv_rate)}</strong>
+                  BCV: <strong>{formatVes(activePrice, effectiveBcv)}</strong>
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="text-[#9A7B36]">
-                  Binance: {formatUsdt(activePrice)} (
-                  {formatVes(activePrice, rates.binance_usdt_rate || settings.binance_usdt_rate)})
+                  Binance: {formatUsdt(activePrice)} ({formatVes(activePrice, effectiveBinance)})
                 </span>
               </div>
 
@@ -296,6 +342,8 @@ export const ProductDetailModal: React.FC = () => {
                         src={relImg}
                         alt={item.name}
                         referrerPolicy="no-referrer"
+                        loading="lazy"
+                        decoding="async"
                         className="w-16 h-16 rounded object-cover shrink-0 bg-[#F3EDE2]"
                       />
                     )}

@@ -107,6 +107,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({ banners, tagline, onActi
               src={imgUrl}
               alt={current.title}
               referrerPolicy="no-referrer"
+              decoding="async"
+              fetchPriority="high"
               className="w-full h-full object-cover lg:absolute lg:inset-0 transition-opacity duration-500"
             />
           ) : (
