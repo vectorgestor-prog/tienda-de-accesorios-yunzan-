@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_PAYMENT_METHODS,
   DEFAULT_SETTINGS,
@@ -36,11 +36,20 @@ import {
   readCachedExchangeRates,
   shouldAutoRefreshRates,
 } from '../utils/exchangeRates';
+import {
+  hydrateLocalArray,
+  hydrateLocalObject,
+  idbSet,
+  idbGet,
+  persistLocalCollection,
+} from '../utils/localDb';
 import { sanitizeWorkerVerifyUrl } from '../utils/turnstile';
 
 const STORAGE_KEYS = {
   CART: 'yunzan_cart_v1',
   PRODUCTS: 'yunzan_products_v2',
+  PRODUCTS_LEGACY: 'yunzan_products_v1',
+  REMOTE_PRODUCTS_CACHE: 'yunzan_remote_products_cache_v1',
   CATEGORIES: 'yunzan_categories_v2',
   BANNERS: 'yunzan_banners_v2',
   ORDERS: 'yunzan_orders_v2',
@@ -159,9 +168,15 @@ const StoreContext = createContext<StoreContextValue | null>(null);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isLoading, setIsLoading] = useState(true);
-  const [products, setProducts] = useState<Product[]>(() => readStorage(STORAGE_KEYS.PRODUCTS, SEED_PRODUCTS));
-  const [categories, setCategories] = useState<Category[]>(() => readStorage(STORAGE_KEYS.CATEGORIES, SEED_CATEGORIES));
-  const [banners, setBanners] = useState<Banner[]>(() => readStorage(STORAGE_KEYS.BANNERS, SEED_BANNERS));
+  const [products, setProducts] = useState<Product[]>(() =>
+    isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.PRODUCTS, SEED_PRODUCTS)
+  );
+  const [categories, setCategories] = useState<Category[]>(() =>
+    isSupabaseConfigured ? SEED_CATEGORIES : readStorage(STORAGE_KEYS.CATEGORIES, SEED_CATEGORIES)
+  );
+  const [banners, setBanners] = useState<Banner[]>(() =>
+    isSupabaseConfigured ? SEED_BANNERS : readStorage(STORAGE_KEYS.BANNERS, SEED_BANNERS)
+  );
   const [orders, setOrders] = useState<Order[]>(() =>
     isSupabaseConfigured ? [] : readStorage(STORAGE_KEYS.ORDERS, SEED_ORDERS)
   );
@@ -200,22 +215,138 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     readStorage<LocalAdminRecord | null>(STORAGE_KEYS.LOCAL_ADMIN, null)
   );
 
+  const isLocalHydratedRef = useRef(false);
+  const hasInitialLoadRef = useRef(false);
+  const refreshInFlightRef = useRef<Promise<void> | null>(null);
+  const ratesRef = useRef(rates);
+  ratesRef.current = rates;
+
   useEffect(() => {
     writeStorage(STORAGE_KEYS.CART, cart);
   }, [cart]);
 
+  // Hidratación no destructiva desde IndexedDB en modo local (evita límite de 5MB de localStorage)
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      writeStorage(STORAGE_KEYS.PRODUCTS, products);
-      writeStorage(STORAGE_KEYS.CATEGORIES, categories);
-      writeStorage(STORAGE_KEYS.BANNERS, banners);
-      writeStorage(STORAGE_KEYS.ORDERS, orders);
-      writeStorage(STORAGE_KEYS.INVOICES, invoices);
-      writeStorage(STORAGE_KEYS.TRANSACTIONS, transactions);
-      writeStorage(STORAGE_KEYS.CRM, crmCustomers);
-      writeStorage(STORAGE_KEYS.SETTINGS, settings);
+    if (isSupabaseConfigured) return;
+    let cancelled = false;
+
+    const hydrateLocal = async () => {
+      try {
+        const [
+          hydratedProducts,
+          hydratedCategories,
+          hydratedBanners,
+          hydratedOrders,
+          hydratedInvoices,
+          hydratedTransactions,
+          hydratedCrm,
+          hydratedSettings,
+        ] = await Promise.all([
+          hydrateLocalArray<Product>(
+            STORAGE_KEYS.PRODUCTS,
+            [STORAGE_KEYS.PRODUCTS_LEGACY],
+            SEED_PRODUCTS
+          ),
+          hydrateLocalArray<Category>(STORAGE_KEYS.CATEGORIES, [], SEED_CATEGORIES),
+          hydrateLocalArray<Banner>(STORAGE_KEYS.BANNERS, [], SEED_BANNERS),
+          hydrateLocalArray<Order>(STORAGE_KEYS.ORDERS, [], SEED_ORDERS),
+          hydrateLocalArray<Invoice>(STORAGE_KEYS.INVOICES, [], SEED_INVOICES),
+          hydrateLocalArray<CompletedTransaction>(
+            STORAGE_KEYS.TRANSACTIONS,
+            [],
+            SEED_TRANSACTIONS
+          ),
+          hydrateLocalArray<CRMCustomer>(STORAGE_KEYS.CRM, [], SEED_CRM_CUSTOMERS),
+          hydrateLocalObject<StoreSettings>(STORAGE_KEYS.SETTINGS, [], DEFAULT_SETTINGS),
+        ]);
+
+        if (cancelled) return;
+
+        // Fusionar sin borrar si se creó algo en memoria antes de terminar la lectura asíncrona
+        setProducts((prev) => {
+          if (prev.length === 0) return hydratedProducts;
+          const map = new Map<string, Product>();
+          for (const p of hydratedProducts) map.set(p.id, p);
+          for (const p of prev) {
+            if (!map.has(p.id)) map.set(p.id, p);
+          }
+          return Array.from(map.values());
+        });
+        setCategories(hydratedCategories);
+        setBanners(hydratedBanners);
+        setOrders(hydratedOrders);
+        setInvoices(hydratedInvoices);
+        setTransactions(hydratedTransactions);
+        setCrmCustomers(hydratedCrm);
+        setSettings({
+          ...DEFAULT_SETTINGS,
+          ...hydratedSettings,
+          payment_methods: Array.isArray(hydratedSettings.payment_methods)
+            ? hydratedSettings.payment_methods
+            : DEFAULT_PAYMENT_METHODS,
+        });
+      } finally {
+        if (!cancelled) {
+          isLocalHydratedRef.current = true;
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void hydrateLocal();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Persistencia individual por colección en IndexedDB (solo tras hidratar, sin re-serializar todo)
+  useEffect(() => {
+    if (!isSupabaseConfigured && isLocalHydratedRef.current) {
+      void persistLocalCollection(STORAGE_KEYS.PRODUCTS, products);
     }
-  }, [products, categories, banners, orders, invoices, transactions, crmCustomers, settings]);
+  }, [products]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured && isLocalHydratedRef.current) {
+      void persistLocalCollection(STORAGE_KEYS.CATEGORIES, categories);
+    }
+  }, [categories]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured && isLocalHydratedRef.current) {
+      void persistLocalCollection(STORAGE_KEYS.BANNERS, banners);
+    }
+  }, [banners]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured && isLocalHydratedRef.current) {
+      void persistLocalCollection(STORAGE_KEYS.ORDERS, orders);
+    }
+  }, [orders]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured && isLocalHydratedRef.current) {
+      void persistLocalCollection(STORAGE_KEYS.INVOICES, invoices);
+    }
+  }, [invoices]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured && isLocalHydratedRef.current) {
+      void persistLocalCollection(STORAGE_KEYS.TRANSACTIONS, transactions);
+    }
+  }, [transactions]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured && isLocalHydratedRef.current) {
+      void persistLocalCollection(STORAGE_KEYS.CRM, crmCustomers);
+    }
+  }, [crmCustomers]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured && isLocalHydratedRef.current) {
+      void persistLocalCollection(STORAGE_KEYS.SETTINGS, settings);
+    }
+  }, [settings]);
 
   const loadSupabaseProfile = useCallback(async (userId: string, email: string): Promise<AuthSession> => {
     if (!supabase) {
@@ -240,82 +371,116 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const all: Product[] = [];
     const batchSize = 1000;
     let from = 0;
+
     while (true) {
-      const { data, error } = await supabase
+      let result = await supabase
         .from('products')
         .select('*')
         .order('created_at', { ascending: false })
         .range(from, from + batchSize - 1);
-      if (error || !data) {
-        return all.length > 0 ? all : null;
+
+      if (result.error || !result.data) {
+        await new Promise((r) => setTimeout(r, 300));
+        result = await supabase
+          .from('products')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .range(from, from + batchSize - 1);
       }
-      all.push(...(data as Product[]));
-      if (data.length < batchSize) break;
+
+      // Si un lote falla definitivamente, devolvemos null para NO truncar ni ocultar productos ya cargados
+      if (result.error || !result.data) {
+        return null;
+      }
+
+      all.push(...(result.data as Product[]));
+      if (result.data.length < batchSize) break;
       from += batchSize;
     }
+
     return all;
   }, []);
 
   const refreshData = useCallback(async () => {
     if (!supabase) {
-      setIsLoading(false);
       return;
     }
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
+    }
 
-    setIsLoading(true);
-    try {
-      const [allProducts, catRes, banRes, setRes, revRes] = await Promise.all([
-        fetchAllProducts(),
-        supabase.from('categories').select('*').order('sort_order', { ascending: true }),
-        supabase.from('banners').select('*').order('sort_order', { ascending: true }),
-        supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
-        supabase.from('reviews').select('*').order('created_at', { ascending: false }),
-      ]);
-
-      if (allProducts) setProducts(allProducts);
-      if (!catRes.error && catRes.data) setCategories(catRes.data as Category[]);
-      if (!banRes.error && banRes.data) setBanners(banRes.data as Banner[]);
-      if (setRes.data) {
-        const remote = setRes.data as Partial<StoreSettings>;
-        setSettings({
-          ...DEFAULT_SETTINGS,
-          ...remote,
-          payment_methods: Array.isArray(remote.payment_methods)
-            ? remote.payment_methods
-            : DEFAULT_PAYMENT_METHODS,
-        });
+    const run = (async () => {
+      if (!hasInitialLoadRef.current) {
+        setIsLoading(true);
+        const cachedRemote = await idbGet<Product[]>(STORAGE_KEYS.REMOTE_PRODUCTS_CACHE);
+        if (Array.isArray(cachedRemote) && cachedRemote.length > 0) {
+          setProducts((prev) => (prev.length === 0 ? cachedRemote : prev));
+        }
       }
-      if (revRes.data && revRes.data.length > 0) setReviews(revRes.data as Review[]);
 
-      const { data: sessionData } = await supabase.auth.getSession();
-      if (sessionData.session?.user) {
-        const user = sessionData.session.user;
-        const profile = await loadSupabaseProfile(user.id, user.email || '');
-        setAuthSession(profile);
-
-        const [ordersRes, invoicesRes, crmRes, txnRes] = await Promise.all([
-          supabase.from('orders').select('*').order('created_at', { ascending: false }),
-          supabase.from('invoices').select('*').order('issued_at', { ascending: false }),
-          supabase.from('crm_customers').select('*').order('created_at', { ascending: false }),
-          supabase.from('completed_transactions').select('*').order('completed_at', { ascending: false }),
+      try {
+        const [allProducts, catRes, banRes, setRes, revRes] = await Promise.all([
+          fetchAllProducts(),
+          supabase.from('categories').select('*').order('sort_order', { ascending: true }),
+          supabase.from('banners').select('*').order('sort_order', { ascending: true }),
+          supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
+          supabase.from('reviews').select('*').order('created_at', { ascending: false }),
         ]);
 
-        if (ordersRes.data) setOrders(ordersRes.data as Order[]);
-        if (invoicesRes.data) setInvoices(invoicesRes.data as Invoice[]);
-        if (crmRes.data) setCrmCustomers(crmRes.data as CRMCustomer[]);
-        if (txnRes.data) setTransactions(txnRes.data as CompletedTransaction[]);
+        if (allProducts !== null) {
+          setProducts(allProducts);
+          void idbSet(STORAGE_KEYS.REMOTE_PRODUCTS_CACHE, allProducts);
+        }
+        if (!catRes.error && catRes.data) setCategories(catRes.data as Category[]);
+        if (!banRes.error && banRes.data) setBanners(banRes.data as Banner[]);
+        if (setRes.data) {
+          const remote = setRes.data as Partial<StoreSettings>;
+          setSettings({
+            ...DEFAULT_SETTINGS,
+            ...remote,
+            payment_methods: Array.isArray(remote.payment_methods)
+              ? remote.payment_methods
+              : DEFAULT_PAYMENT_METHODS,
+          });
+        }
+        if (revRes.data && revRes.data.length > 0) setReviews(revRes.data as Review[]);
+
+        const { data: sessionData } = await supabase.auth.getSession();
+        if (sessionData.session?.user) {
+          const user = sessionData.session.user;
+          const profile = await loadSupabaseProfile(user.id, user.email || '');
+          setAuthSession(profile);
+
+          const [ordersRes, invoicesRes, crmRes, txnRes] = await Promise.all([
+            supabase.from('orders').select('*').order('created_at', { ascending: false }),
+            supabase.from('invoices').select('*').order('issued_at', { ascending: false }),
+            supabase.from('crm_customers').select('*').order('created_at', { ascending: false }),
+            supabase.from('completed_transactions').select('*').order('completed_at', { ascending: false }),
+          ]);
+
+          if (ordersRes.data) setOrders(ordersRes.data as Order[]);
+          if (invoicesRes.data) setInvoices(invoicesRes.data as Invoice[]);
+          if (crmRes.data) setCrmCustomers(crmRes.data as CRMCustomer[]);
+          if (txnRes.data) setTransactions(txnRes.data as CompletedTransaction[]);
+        }
+      } catch (err) {
+        console.error('Error sincronizando datos con Supabase:', err);
+      } finally {
+        hasInitialLoadRef.current = true;
+        setIsLoading(false);
+        refreshInFlightRef.current = null;
       }
-    } catch (err) {
-      console.error('Error sincronizando datos con Supabase:', err);
-    } finally {
-      setIsLoading(false);
-    }
+    })();
+
+    refreshInFlightRef.current = run;
+    return run;
   }, [fetchAllProducts, loadSupabaseProfile]);
 
   const refreshExchangeRates = useCallback(
     async (force = false): Promise<ExchangeRatesSnapshot> => {
-      if (!force && !shouldAutoRefreshRates(rates) && rates.bcv_rate > 0) {
-        return rates;
+      const currentRates = ratesRef.current;
+      if (!force && !shouldAutoRefreshRates(currentRates) && currentRates.bcv_rate > 0) {
+        return currentRates;
       }
       setRatesLoading(true);
       try {
@@ -335,22 +500,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setRatesLoading(false);
       }
     },
-    [rates, settings.bcv_rate, settings.binance_usdt_rate]
+    [settings.bcv_rate, settings.binance_usdt_rate]
   );
 
   // Actualización diaria automática de tasa oficial BCV y cotización Binance USDT
   useEffect(() => {
     if (settings.auto_update_rates === false) return;
-    if (shouldAutoRefreshRates(rates)) {
+    if (shouldAutoRefreshRates(ratesRef.current)) {
       refreshExchangeRates(true).catch(() => {});
     }
     const intervalId = window.setInterval(() => {
-      if (shouldAutoRefreshRates(rates)) {
+      if (shouldAutoRefreshRates(ratesRef.current)) {
         refreshExchangeRates(true).catch(() => {});
       }
     }, 30 * 60 * 1000);
     const onFocusOrVisible = () => {
-      if (document.visibilityState === 'visible' && shouldAutoRefreshRates(rates)) {
+      if (document.visibilityState === 'visible' && shouldAutoRefreshRates(ratesRef.current)) {
         refreshExchangeRates(true).catch(() => {});
       }
     };
@@ -359,17 +524,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', onFocusOrVisible);
     };
-  }, [settings.auto_update_rates, rates, refreshExchangeRates]);
+  }, [settings.auto_update_rates, refreshExchangeRates]);
 
   useEffect(() => {
-    refreshData();
     if (!supabase) return;
+    void refreshData();
 
-    const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    const { data: authListener } = supabase.auth.onAuthStateChange(async (event, session) => {
+      if (event === 'INITIAL_SESSION') return;
       if (session?.user) {
         const profile = await loadSupabaseProfile(session.user.id, session.user.email || '');
         setAuthSession(profile);
-        refreshData();
+        void refreshData();
       } else {
         setAuthSession(null);
         setOrders([]);
@@ -1028,8 +1194,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } else {
         const created: Product = {
           ...sanitizedFields,
-          id: `prod-${Date.now()}`,
+          id: `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
           sales_count: 0,
+          created_at: new Date().toISOString(),
         };
         setProducts((prev) => [created, ...prev]);
       }
@@ -1368,72 +1535,115 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!supabase) return;
     await supabase.from('categories').upsert(
       SEED_CATEGORIES.map(({ id: _id, ...rest }) => rest),
-      { onConflict: 'slug' }
+      { onConflict: 'slug', ignoreDuplicates: true }
     );
     await supabase.from('products').upsert(
       SEED_PRODUCTS.map(({ id: _id, ...rest }) => rest),
-      { onConflict: 'slug' }
+      { onConflict: 'slug', ignoreDuplicates: true }
     );
     await supabase.from('banners').insert(SEED_BANNERS.map(({ id: _id, ...rest }) => rest));
     await supabase.from('reviews').insert(SEED_REVIEWS.map(({ id: _id, ...rest }) => rest));
     await refreshData();
   }, [refreshData]);
 
-  return (
-    <StoreContext.Provider
-      value={{
-        isLoading,
-        isSupabaseReady: isSupabaseConfigured,
-        products,
-        categories,
-        banners,
-        orders,
-        invoices,
-        transactions,
-        crmCustomers,
-        reviews,
-        settings,
-        rates,
-        ratesLoading,
-        refreshExchangeRates,
-        cart,
-        cartOpen,
-        setCartOpen,
-        selectedProduct,
-        setSelectedProduct,
-        selectedInvoice,
-        setSelectedInvoice,
-        authSession,
-        hasLocalAdminClaimed: Boolean(localAdminCred),
-        claimLocalAdmin,
-        addToCart,
-        updateCartQty,
-        removeFromCart,
-        clearCart,
-        placeOrder,
-        trackOrder,
-        loginWithEmail,
-        registerCustomer,
-        loginDemoSession,
-        logout,
-        saveProduct,
-        deleteProduct,
-        saveCategory,
-        deleteCategory,
-        saveBanner,
-        deleteBanner,
-        updateOrderStatus,
-        updateInvoiceStatus,
-        saveSettings,
-        upsertMyCRMProfile,
-        adminUpdateCRMCustomer,
-        seedDemoCatalogToSupabase,
-        refreshData,
-      }}
-    >
-      {children}
-    </StoreContext.Provider>
+  const contextValue = useMemo<StoreContextValue>(
+    () => ({
+      isLoading,
+      isSupabaseReady: isSupabaseConfigured,
+      products,
+      categories,
+      banners,
+      orders,
+      invoices,
+      transactions,
+      crmCustomers,
+      reviews,
+      settings,
+      rates,
+      ratesLoading,
+      refreshExchangeRates,
+      cart,
+      cartOpen,
+      setCartOpen,
+      selectedProduct,
+      setSelectedProduct,
+      selectedInvoice,
+      setSelectedInvoice,
+      authSession,
+      hasLocalAdminClaimed: Boolean(localAdminCred),
+      claimLocalAdmin,
+      addToCart,
+      updateCartQty,
+      removeFromCart,
+      clearCart,
+      placeOrder,
+      trackOrder,
+      loginWithEmail,
+      registerCustomer,
+      loginDemoSession,
+      logout,
+      saveProduct,
+      deleteProduct,
+      saveCategory,
+      deleteCategory,
+      saveBanner,
+      deleteBanner,
+      updateOrderStatus,
+      updateInvoiceStatus,
+      saveSettings,
+      upsertMyCRMProfile,
+      adminUpdateCRMCustomer,
+      seedDemoCatalogToSupabase,
+      refreshData,
+    }),
+    [
+      isLoading,
+      products,
+      categories,
+      banners,
+      orders,
+      invoices,
+      transactions,
+      crmCustomers,
+      reviews,
+      settings,
+      rates,
+      ratesLoading,
+      refreshExchangeRates,
+      cart,
+      cartOpen,
+      selectedProduct,
+      selectedInvoice,
+      authSession,
+      localAdminCred,
+      claimLocalAdmin,
+      addToCart,
+      updateCartQty,
+      removeFromCart,
+      clearCart,
+      placeOrder,
+      trackOrder,
+      loginWithEmail,
+      registerCustomer,
+      loginDemoSession,
+      logout,
+      saveProduct,
+      deleteProduct,
+      saveCategory,
+      deleteCategory,
+      saveBanner,
+      deleteBanner,
+      updateOrderStatus,
+      updateInvoiceStatus,
+      saveSettings,
+      upsertMyCRMProfile,
+      adminUpdateCRMCustomer,
+      seedDemoCatalogToSupabase,
+      refreshData,
+    ]
   );
+
+  return <StoreContext.Provider value={contextValue}>{children}</StoreContext.Provider>;
 };
 
 export function useStore(): StoreContextValue {

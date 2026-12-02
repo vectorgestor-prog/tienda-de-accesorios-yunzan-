@@ -127,6 +127,9 @@ export const AdminPage: React.FC = () => {
   const [prodError, setProdError] = useState('');
   const [prodBusy, setProdBusy] = useState(false);
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [adminProdSearch, setAdminProdSearch] = useState('');
+  const [adminProdLimit, setAdminProdLimit] = useState(30);
 
   // Category & Banner Forms
   const [catForm, setCatForm] = useState<Omit<Category, 'id'> & { id?: string }>({
@@ -288,7 +291,7 @@ export const AdminPage: React.FC = () => {
 
   const handleUploadProductImages = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
-    setProdMsg('Comprimiendo imágenes a WebP (máx. 800px)...');
+    setProdMsg('Comprimiendo imágenes a WebP (máx. 720px)...');
     try {
       const uploaded: string[] = [];
       let totalOrig = 0;
@@ -453,6 +456,7 @@ export const AdminPage: React.FC = () => {
       if (editingProductId === p.id) {
         resetProductForm();
       }
+      setConfirmDeleteId(null);
       setProdMsg(`Producto "${p.name}" eliminado y sincronizado con la tienda.`);
     } catch (err) {
       setProdError(
@@ -888,7 +892,7 @@ export const AdminPage: React.FC = () => {
             {/* WebP Multi-Image Uploader */}
             <div>
               <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                Imágenes (compresión WebP máx. 800px en el navegador)
+                Imágenes (compresión WebP máx. 720px en el navegador)
               </label>
               <label className="flex items-center justify-center gap-2 border border-dashed border-[#18181B]/25 rounded-md p-3 text-xs font-medium cursor-pointer hover:border-[#C9A962] bg-[#FAF7F2]">
                 <input
@@ -996,48 +1000,113 @@ export const AdminPage: React.FC = () => {
 
           {/* Product List */}
           <div className="lg:col-span-7 bg-white border border-[#18181B]/10 rounded-lg overflow-hidden">
-            <div className="divide-y divide-[#18181B]/10">
-              {products.map((p) => (
-                <div key={p.id} className="p-4 flex items-center justify-between gap-4">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {p.images[0] && (
-                      <img
-                        src={sanitizeUrl(p.images[0])}
-                        alt={p.name}
-                        className="w-12 h-12 rounded object-cover bg-[#F3EDE2] shrink-0"
-                      />
-                    )}
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#18181B] truncate">{p.name}</p>
-                      <p className="text-xs text-[#18181B]/60 tabular-nums">
-                        {formatMoney(p.sale_price ?? p.price, settings.currency_symbol)} · Stock:{' '}
-                        {p.stock} · {p.active ? 'Activo' : 'Oculto'}
-                      </p>
-                    </div>
+            {(() => {
+              const q = adminProdSearch.trim().toLowerCase();
+              const matching = q
+                ? products.filter((p) =>
+                    `${p.name} ${p.slug} ${p.category_slug}`.toLowerCase().includes(q)
+                  )
+                : products;
+              const visibleAdminProducts = matching.slice(0, adminProdLimit);
+              return (
+                <>
+                  <div className="p-4 border-b border-[#18181B]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FAF7F2]">
+                    <input
+                      type="search"
+                      value={adminProdSearch}
+                      onChange={(e) => {
+                        setAdminProdSearch(e.target.value);
+                        setAdminProdLimit(30);
+                      }}
+                      placeholder="Buscar en inventario por nombre o categoría..."
+                      className="flex-1 px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
+                    />
+                    <span className="text-xs text-[#18181B]/65 tabular-nums whitespace-nowrap">
+                      {visibleAdminProducts.length} de {matching.length} productos
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => startEditProduct(p)}
-                      aria-label={`Editar ${p.name}`}
-                      className="p-2 rounded hover:bg-[#F3EDE2] text-[#18181B] cursor-pointer"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deletingProductId === p.id}
-                      onClick={() => handleDeleteProduct(p)}
-                      aria-label={`Eliminar ${p.name}`}
-                      className="p-2 rounded hover:bg-red-50 text-[#B91C1C] disabled:opacity-40 cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                  <div className="divide-y divide-[#18181B]/10">
+                    {visibleAdminProducts.map((p) => (
+                      <div key={p.id} className="p-4 flex items-center justify-between gap-4">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {p.images[0] && (
+                            <img
+                              src={sanitizeUrl(p.images[0])}
+                              alt={p.name}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-12 h-12 rounded object-cover bg-[#F3EDE2] shrink-0"
+                            />
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[#18181B] truncate">{p.name}</p>
+                            <p className="text-xs text-[#18181B]/60 tabular-nums">
+                              {formatMoney(p.sale_price ?? p.price, settings.currency_symbol)} · Stock:{' '}
+                              {p.stock} · {p.active ? 'Activo' : 'Oculto'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => startEditProduct(p)}
+                            aria-label={`Editar ${p.name}`}
+                            className="p-2 rounded hover:bg-[#F3EDE2] text-[#18181B] cursor-pointer"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+
+                          {confirmDeleteId === p.id ? (
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={deletingProductId === p.id}
+                                onClick={() => handleDeleteProduct(p)}
+                                className="px-2.5 py-1.5 rounded bg-[#B91C1C] text-white text-[11px] font-semibold hover:bg-red-800 disabled:opacity-40 cursor-pointer"
+                              >
+                                {deletingProductId === p.id ? 'Borrando...' : 'Confirmar'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(null)}
+                                className="px-2 py-1.5 rounded border border-[#18181B]/20 text-[11px] font-medium text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
+                              >
+                                No
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={deletingProductId === p.id}
+                              onClick={() => setConfirmDeleteId(p.id)}
+                              aria-label={`Eliminar ${p.name}`}
+                              className="p-2 rounded hover:bg-red-50 text-[#B91C1C] disabled:opacity-40 cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </div>
-              ))}
-            </div>
+
+                  {visibleAdminProducts.length < matching.length && (
+                    <div className="p-4 border-t border-[#18181B]/10 text-center bg-[#FAF7F2]">
+                      <button
+                        type="button"
+                        onClick={() => setAdminProdLimit((prev) => prev + 30)}
+                        className="px-4 py-2 rounded-md border border-[#18181B]/20 bg-white text-xs font-semibold text-[#18181B] hover:border-[#C9A962] cursor-pointer"
+                      >
+                        Mostrar más productos ({matching.length - visibleAdminProducts.length}{' '}
+                        restantes)
+                      </button>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

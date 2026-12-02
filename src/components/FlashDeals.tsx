@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Clock } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
 import { Product } from '../types';
 import { ProductCard } from './ProductCard';
 
@@ -13,6 +14,8 @@ interface TimeLeft {
   minutes: string;
   seconds: string;
 }
+
+const FLASH_BATCH_SIZE = 12;
 
 function calculateTimeLeft(endIso: string): TimeLeft {
   const diff = Math.max(0, new Date(endIso).getTime() - Date.now());
@@ -28,7 +31,9 @@ function calculateTimeLeft(endIso: string): TimeLeft {
 }
 
 export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }) => {
+  const { categories, settings, rates, addToCart, setSelectedProduct } = useStore();
   const [timeLeft, setTimeLeft] = useState<TimeLeft>(() => calculateTimeLeft(flashSaleEnd));
+  const [visibleCount, setVisibleCount] = useState(FLASH_BATCH_SIZE);
 
   useEffect(() => {
     setTimeLeft(calculateTimeLeft(flashSaleEnd));
@@ -38,8 +43,22 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
     return () => clearInterval(timer);
   }, [flashSaleEnd]);
 
-  const flashItems = products.filter((p) => p.active && p.flash_deal);
+  const categoryMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const c of categories) map.set(c.slug, c.name);
+    return map;
+  }, [categories]);
+
+  const flashItems = useMemo(
+    () => products.filter((p) => p.active && p.flash_deal),
+    [products]
+  );
+
   if (flashItems.length === 0) return null;
+
+  const visibleFlashItems = flashItems.slice(0, visibleCount);
+  const hasMore = visibleFlashItems.length < flashItems.length;
+  const effectiveBcvRate = rates.bcv_rate || settings.bcv_rate;
 
   return (
     <section id="ofertas" className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
@@ -63,10 +82,30 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
       </div>
 
       <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {flashItems.map((product) => (
-          <ProductCard key={product.id} product={product} />
+        {visibleFlashItems.map((product) => (
+          <ProductCard
+            key={product.id}
+            product={product}
+            categoryName={categoryMap.get(product.category_slug) || product.category_slug}
+            currencySymbol={settings.currency_symbol}
+            bcvRate={effectiveBcvRate}
+            onAddToCart={addToCart}
+            onSelectProduct={setSelectedProduct}
+          />
         ))}
       </div>
+
+      {hasMore && (
+        <div className="mt-6 text-center">
+          <button
+            type="button"
+            onClick={() => setVisibleCount((prev) => prev + FLASH_BATCH_SIZE)}
+            className="px-5 py-2.5 rounded-md border border-[#18181B]/20 bg-white text-xs font-semibold text-[#18181B] hover:border-[#C9A962] hover:bg-[#F3EDE2] transition-colors cursor-pointer"
+          >
+            Mostrar más ofertas ({flashItems.length - visibleFlashItems.length} restantes)
+          </button>
+        </div>
+      )}
     </section>
   );
 };

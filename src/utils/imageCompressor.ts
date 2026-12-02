@@ -15,8 +15,9 @@ export interface CompressedImageResult {
  */
 export async function compressImageToWebP(
   file: File,
-  maxDimension = 800,
-  quality = 0.82
+  maxDimension = 720,
+  quality = 0.78,
+  includeDataUrl = true
 ): Promise<CompressedImageResult> {
   if (!file.type.startsWith('image/')) {
     throw new Error('El archivo seleccionado no es una imagen válida.');
@@ -30,34 +31,47 @@ export async function compressImageToWebP(
   const canvas = document.createElement('canvas');
   canvas.width = targetWidth;
   canvas.height = targetHeight;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
+
+  let blob: Blob;
+  try {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('No se pudo inicializar el lienzo de compresión.');
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
     bitmap.close();
-    throw new Error('No se pudo inicializar el lienzo de compresión.');
+
+    blob = await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(
+        (b) => {
+          if (b) resolve(b);
+          else reject(new Error('No se pudo generar la imagen WebP.'));
+        },
+        'image/webp',
+        quality
+      );
+    });
+  } finally {
+    try {
+      bitmap.close();
+    } catch {
+      // Already closed
+    }
+    canvas.width = 0;
+    canvas.height = 0;
   }
 
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
-  bitmap.close();
-
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => {
-        if (b) resolve(b);
-        else reject(new Error('No se pudo generar la imagen WebP.'));
-      },
-      'image/webp',
-      quality
-    );
-  });
-
-  const dataUrl = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error('Error leyendo imagen WebP.'));
-    reader.readAsDataURL(blob);
-  });
+  const dataUrl = includeDataUrl
+    ? await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error('Error leyendo imagen WebP.'));
+        reader.readAsDataURL(blob);
+      })
+    : '';
 
   return {
     blob,
@@ -70,7 +84,7 @@ export async function compressImageToWebP(
 }
 
 /**
- * Comprime a WebP (máx. 800px) y sube al bucket indicado de Supabase Storage,
+ * Comprime a WebP (máx. 720px) y sube al bucket indicado de Supabase Storage,
  * o devuelve el dataUrl WebP optimizado si se ejecuta en modo vista previa local.
  */
 export async function uploadWebPImage(
@@ -78,7 +92,7 @@ export async function uploadWebPImage(
   bucket: 'product-images' | 'kyc-docs',
   folderPrefix: string
 ): Promise<{ pathOrUrl: string; compressed: CompressedImageResult }> {
-  const compressed = await compressImageToWebP(file, 800, 0.82);
+  const compressed = await compressImageToWebP(file, 720, 0.78, !supabase);
 
   if (!supabase) {
     return { pathOrUrl: compressed.dataUrl, compressed };
