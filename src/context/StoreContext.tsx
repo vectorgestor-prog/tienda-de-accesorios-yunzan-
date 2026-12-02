@@ -23,6 +23,7 @@ import {
   Invoice,
   InvoiceStatus,
   Order,
+  OrderItem,
   OrderStatus,
   PaymentMethodId,
   Product,
@@ -250,9 +251,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         supabase.from('reviews').select('*').order('created_at', { ascending: false }),
       ]);
 
-      if (prodRes.data && prodRes.data.length > 0) setProducts(prodRes.data as Product[]);
-      if (catRes.data && catRes.data.length > 0) setCategories(catRes.data as Category[]);
-      if (banRes.data && banRes.data.length > 0) setBanners(banRes.data as Banner[]);
+      if (!prodRes.error && prodRes.data) setProducts(prodRes.data as Product[]);
+      if (!catRes.error && catRes.data) setCategories(catRes.data as Category[]);
+      if (!banRes.error && banRes.data) setBanners(banRes.data as Banner[]);
       if (setRes.data) {
         const remote = setRes.data as Partial<StoreSettings>;
         setSettings({
@@ -362,14 +363,58 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [loadSupabaseProfile, refreshData]);
 
+  // Mantener el carrito y la vista de detalle sincronizados al crear, editar o eliminar productos
+  useEffect(() => {
+    if (isLoading) return;
+    setCart((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next: CartItem[] = [];
+      for (const item of prev) {
+        const live = products.find((p) => p.id === item.product.id);
+        if (!live || !live.active || live.stock <= 0) {
+          changed = true;
+          continue;
+        }
+        const clampedQty = Math.min(item.quantity, live.stock);
+        if (
+          clampedQty !== item.quantity ||
+          item.product.price !== live.price ||
+          item.product.sale_price !== live.sale_price ||
+          item.product.stock !== live.stock ||
+          item.product.name !== live.name ||
+          (item.product.images[0] || '') !== (live.images[0] || '')
+        ) {
+          changed = true;
+          next.push({ ...item, product: live, quantity: clampedQty });
+        } else {
+          next.push(item);
+        }
+      }
+      return changed ? next : prev;
+    });
+
+    setSelectedProduct((prev) => {
+      if (!prev) return null;
+      const live = products.find((p) => p.id === prev.id);
+      return live && live.active ? live : null;
+    });
+  }, [products, isLoading]);
+
   const addToCart = useCallback(
     (product: Product, quantity = 1, color?: string, size?: string) => {
-      const resolvedColor = color || product.variants.colors[0] || '';
-      const resolvedSize = size || product.variants.sizes[0] || '';
+      const liveProduct = products.find((p) => p.id === product.id) || product;
+      if (!liveProduct.active || liveProduct.stock <= 0) {
+        return;
+      }
+      const resolvedColor = color || liveProduct.variants.colors[0] || '';
+      const resolvedSize = size || liveProduct.variants.sizes[0] || '';
+      const safeQty = Math.max(1, Math.min(liveProduct.stock, Math.floor(quantity) || 1));
+
       setCart((prev) => {
         const existingIdx = prev.findIndex(
           (item) =>
-            item.product.id === product.id &&
+            item.product.id === liveProduct.id &&
             (item.selectedColor || '') === resolvedColor &&
             (item.selectedSize || '') === resolvedSize
         );
@@ -377,22 +422,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const next = [...prev];
           next[existingIdx] = {
             ...next[existingIdx],
-            quantity: Math.min(product.stock || 99, next[existingIdx].quantity + quantity),
+            product: liveProduct,
+            quantity: Math.min(liveProduct.stock, next[existingIdx].quantity + safeQty),
           };
           return next;
         }
         return [
           ...prev,
-          { product, quantity, selectedColor: resolvedColor, selectedSize: resolvedSize },
+          {
+            product: liveProduct,
+            quantity: safeQty,
+            selectedColor: resolvedColor,
+            selectedSize: resolvedSize,
+          },
         ];
       });
       setCartOpen(true);
     },
-    []
+    [products]
   );
 
   const updateCartQty = useCallback(
     (productId: string, color: string | undefined, size: string | undefined, delta: number) => {
+      const liveProduct = products.find((p) => p.id === productId);
       setCart((prev) =>
         prev
           .map((item) => {
@@ -401,15 +453,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               (item.selectedColor || '') === (color || '') &&
               (item.selectedSize || '') === (size || '')
             ) {
-              const nextQty = item.quantity + delta;
-              return nextQty > 0 ? { ...item, quantity: nextQty } : null;
+              const maxStock = liveProduct ? liveProduct.stock : item.product.stock;
+              if (maxStock <= 0) return null;
+              const nextQty = Math.min(maxStock, item.quantity + delta);
+              return nextQty > 0
+                ? { ...item, product: liveProduct || item.product, quantity: nextQty }
+                : null;
             }
             return item;
           })
           .filter(Boolean) as CartItem[]
       );
     },
-    []
+    [products]
   );
 
   const removeFromCart = useCallback((productId: string, color?: string, size?: string) => {
@@ -433,15 +489,42 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         throw new Error('Tu carrito está vacío.');
       }
 
-      const orderItems = cart.map((item) => ({
-        product_id: item.product.id,
-        name: item.product.name,
-        quantity: item.quantity,
-        unit_price: item.product.sale_price ?? item.product.price,
-        color: item.selectedColor,
-        size: item.selectedSize,
-        image: item.product.images[0] || '',
-      }));
+      const orderItems: OrderItem[] = [];
+      const unavailableNames: string[] = [];
+
+      for (const item of cart) {
+        const live = products.find((p) => p.id === item.product.id);
+        if (!live || !live.active || live.stock <= 0) {
+          unavailableNames.push(item.product.name);
+          continue;
+        }
+        const safeQty = Math.min(item.quantity, live.stock);
+        orderItems.push({
+          product_id: live.id,
+          name: live.name,
+          quantity: safeQty,
+          unit_price: live.sale_price ?? live.price,
+          color: item.selectedColor,
+          size: item.selectedSize,
+          image: live.images[0] || '',
+        });
+      }
+
+      if (unavailableNames.length > 0) {
+        setCart((prev) =>
+          prev.filter((item) => {
+            const live = products.find((p) => p.id === item.product.id);
+            return Boolean(live && live.active && live.stock > 0);
+          })
+        );
+        throw new Error(
+          `Se retiraron del carrito productos eliminados o sin stock (${unavailableNames.join(', ')}). Revisa tu carrito e intenta nuevamente.`
+        );
+      }
+
+      if (orderItems.length === 0) {
+        throw new Error('Tu carrito está vacío.');
+      }
 
       const subtotal = orderItems.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
       const baseShipping = Math.max(0, Number(settings.shipping_cost) || 0);
@@ -493,6 +576,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
 
         if (error) {
+          // Re-sincronizar catálogo silenciosamente si un producto cambió en servidor
+          supabase
+            .from('products')
+            .select('*')
+            .order('created_at', { ascending: false })
+            .then(({ data: latestProducts }) => {
+              if (latestProducts) setProducts(latestProducts as Product[]);
+            });
           throw new Error(error.message);
         }
 
@@ -564,6 +655,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         setOrders((prev) => [newOrder, ...prev]);
         setInvoices((prev) => [newInvoice, ...prev]);
+        setProducts((prev) =>
+          prev.map((prod) => {
+            const ordered = orderItems.find((i) => i.product_id === prod.id);
+            if (!ordered) return prod;
+            return {
+              ...prod,
+              stock: Math.max(0, prod.stock - ordered.quantity),
+              sales_count: prod.sales_count + ordered.quantity,
+            };
+          })
+        );
         clearCart();
 
         const whatsappUrl = buildOrderWhatsAppUrl({
@@ -704,7 +806,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       return { order: newOrder, invoice: newInvoice, whatsappUrl };
     },
-    [authSession, cart, clearCart, invoices.length, orders.length, rates, settings]
+    [authSession, cart, clearCart, invoices.length, orders.length, products, rates, settings]
   );
 
   const trackOrder = useCallback(
@@ -880,18 +982,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (supabase) {
         if (id) {
-          const { error } = await supabase
+          const { data, error } = await supabase
             .from('products')
             .update({ ...sanitizedFields, updated_at: new Date().toISOString() })
-            .eq('id', id);
+            .eq('id', id)
+            .select()
+            .single();
           if (error) throw new Error(error.message);
+          const updatedProduct = data as Product;
+          setProducts((prev) => prev.map((p) => (p.id === id ? updatedProduct : p)));
         } else {
-          const { error } = await supabase
+          const { data, error } = await supabase
             .from('products')
-            .insert([{ ...sanitizedFields, sales_count: 0 }]);
+            .insert([{ ...sanitizedFields, sales_count: 0 }])
+            .select()
+            .single();
           if (error) throw new Error(error.message);
+          const createdProduct = data as Product;
+          setProducts((prev) => [createdProduct, ...prev]);
         }
-        await refreshData();
         return;
       }
 
@@ -908,21 +1017,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setProducts((prev) => [created, ...prev]);
       }
     },
-    [refreshData]
+    []
   );
 
-  const deleteProduct = useCallback(
-    async (id: string) => {
-      if (supabase) {
-        const { error } = await supabase.from('products').delete().eq('id', id);
-        if (error) throw new Error(error.message);
-        await refreshData();
-        return;
-      }
-      setProducts((prev) => prev.filter((p) => p.id !== id));
-    },
-    [refreshData]
-  );
+  const deleteProduct = useCallback(async (id: string) => {
+    if (supabase) {
+      const { error } = await supabase.from('products').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+    }
+    setProducts((prev) => prev.filter((p) => p.id !== id));
+    setCart((prev) => prev.filter((item) => item.product.id !== id));
+    setSelectedProduct((prev) => (prev?.id === id ? null : prev));
+  }, []);
 
   const saveCategory = useCallback(
     async (category: Omit<Category, 'id'> & { id?: string }) => {

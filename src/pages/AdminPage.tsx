@@ -126,6 +126,7 @@ export const AdminPage: React.FC = () => {
   const [prodMsg, setProdMsg] = useState('');
   const [prodError, setProdError] = useState('');
   const [prodBusy, setProdBusy] = useState(false);
+  const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
 
   // Category & Banner Forms
   const [catForm, setCatForm] = useState<Omit<Category, 'id'> & { id?: string }>({
@@ -421,6 +422,45 @@ export const AdminPage: React.FC = () => {
     });
     setTab('productos');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const resetProductForm = () => {
+    setEditingProductId(undefined);
+    setProdForm({
+      name: '',
+      slug: '',
+      description: '',
+      category_slug: categories[0]?.slug || 'pelucas-naturales',
+      price: 45,
+      sale_price: '',
+      stock: 10,
+      images: [],
+      colorsText: 'Castaño Chocolate, Negro Natural',
+      sizesText: 'Estándar',
+      featured: false,
+      best_seller: false,
+      flash_deal: false,
+      active: true,
+    });
+  };
+
+  const handleDeleteProduct = async (p: Product) => {
+    setProdMsg('');
+    setProdError('');
+    setDeletingProductId(p.id);
+    try {
+      await deleteProduct(p.id);
+      if (editingProductId === p.id) {
+        resetProductForm();
+      }
+      setProdMsg(`Producto "${p.name}" eliminado y sincronizado con la tienda.`);
+    } catch (err) {
+      setProdError(
+        err instanceof Error ? err.message : 'No se pudo eliminar el producto.'
+      );
+    } finally {
+      setDeletingProductId(null);
+    }
   };
 
   const handleUseCurrentGps = () => {
@@ -945,7 +985,7 @@ export const AdminPage: React.FC = () => {
               {editingProductId && (
                 <button
                   type="button"
-                  onClick={() => setEditingProductId(undefined)}
+                  onClick={resetProductForm}
                   className="px-4 py-2.5 rounded-md border border-[#18181B]/20 text-xs font-medium cursor-pointer"
                 >
                   Cancelar
@@ -987,9 +1027,10 @@ export const AdminPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => deleteProduct(p.id)}
+                      disabled={deletingProductId === p.id}
+                      onClick={() => handleDeleteProduct(p)}
                       aria-label={`Eliminar ${p.name}`}
-                      className="p-2 rounded hover:bg-red-50 text-[#B91C1C] cursor-pointer"
+                      className="p-2 rounded hover:bg-red-50 text-[#B91C1C] disabled:opacity-40 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
