@@ -38,7 +38,7 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
     return () => clearInterval(timer);
   }, [flashSaleEnd]);
 
-  const flashItems = products.filter((p) => p.active && p.flash_deal).slice(0, 4);
+  const flashItems = products.filter((p) => p.active && p.flash_deal);
   if (flashItems.length === 0) return null;
 
   return (

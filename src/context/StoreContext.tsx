@@ -235,6 +235,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
+  const fetchAllProducts = useCallback(async (): Promise<Product[] | null> => {
+    if (!supabase) return null;
+    const all: Product[] = [];
+    const batchSize = 1000;
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .range(from, from + batchSize - 1);
+      if (error || !data) {
+        return all.length > 0 ? all : null;
+      }
+      all.push(...(data as Product[]));
+      if (data.length < batchSize) break;
+      from += batchSize;
+    }
+    return all;
+  }, []);
+
   const refreshData = useCallback(async () => {
     if (!supabase) {
       setIsLoading(false);
@@ -243,15 +264,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setIsLoading(true);
     try {
-      const [prodRes, catRes, banRes, setRes, revRes] = await Promise.all([
-        supabase.from('products').select('*').order('created_at', { ascending: false }),
+      const [allProducts, catRes, banRes, setRes, revRes] = await Promise.all([
+        fetchAllProducts(),
         supabase.from('categories').select('*').order('sort_order', { ascending: true }),
         supabase.from('banners').select('*').order('sort_order', { ascending: true }),
         supabase.from('store_settings').select('*').eq('id', 1).maybeSingle(),
         supabase.from('reviews').select('*').order('created_at', { ascending: false }),
       ]);
 
-      if (!prodRes.error && prodRes.data) setProducts(prodRes.data as Product[]);
+      if (allProducts) setProducts(allProducts);
       if (!catRes.error && catRes.data) setCategories(catRes.data as Category[]);
       if (!banRes.error && banRes.data) setBanners(banRes.data as Banner[]);
       if (setRes.data) {
@@ -289,7 +310,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } finally {
       setIsLoading(false);
     }
-  }, [loadSupabaseProfile]);
+  }, [fetchAllProducts, loadSupabaseProfile]);
 
   const refreshExchangeRates = useCallback(
     async (force = false): Promise<ExchangeRatesSnapshot> => {
@@ -577,13 +598,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (error) {
           // Re-sincronizar catálogo silenciosamente si un producto cambió en servidor
-          supabase
-            .from('products')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .then(({ data: latestProducts }) => {
-              if (latestProducts) setProducts(latestProducts as Product[]);
-            });
+          fetchAllProducts().then((latestProducts) => {
+            if (latestProducts) setProducts(latestProducts);
+          });
           throw new Error(error.message);
         }
 
@@ -806,7 +823,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       return { order: newOrder, invoice: newInvoice, whatsappUrl };
     },
-    [authSession, cart, clearCart, invoices.length, orders.length, products, rates, settings]
+    [authSession, cart, clearCart, fetchAllProducts, invoices.length, orders.length, products, rates, settings]
   );
 
   const trackOrder = useCallback(

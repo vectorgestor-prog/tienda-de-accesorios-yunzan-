@@ -33,8 +33,16 @@ export const HomePage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [collectionTab, setCollectionTab] = useState<CollectionTab>('todos');
   const [searchQuery, setSearchQuery] = useState('');
-  const [maxPrice, setMaxPrice] = useState<number>(120);
+  const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>('relevancia');
+
+  const sliderMax = useMemo(() => {
+    const highest = products.reduce((maxVal, p) => {
+      const effective = p.sale_price ?? p.price;
+      return effective > maxVal ? effective : maxVal;
+    }, 150);
+    return Math.max(150, Math.ceil(highest / 10) * 10);
+  }, [products]);
 
   const activeCategories = useMemo(
     () => categories.filter((c) => c.active),
@@ -48,7 +56,7 @@ export const HomePage: React.FC = () => {
       if (selectedCategory !== 'all' && p.category_slug !== selectedCategory) return false;
       if (collectionTab === 'mas-vendidos' && !p.best_seller) return false;
       const effectivePrice = p.sale_price ?? p.price;
-      if (effectivePrice > maxPrice) return false;
+      if (maxPrice !== null && effectivePrice > maxPrice) return false;
       if (query) {
         const hay = `${p.name} ${p.description} ${p.category_slug}`.toLowerCase();
         if (!hay.includes(query)) return false;
@@ -146,6 +154,10 @@ export const HomePage: React.FC = () => {
             <h2 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
               Pelucas, Extensiones y Accesorios
             </h2>
+            <p className="text-xs text-[#18181B]/60 mt-1 tabular-nums">
+              {filteredProducts.length}{' '}
+              {filteredProducts.length === 1 ? 'producto disponible' : 'productos disponibles'}
+            </p>
           </div>
 
           {/* Collection Tabs */}
@@ -188,21 +200,41 @@ export const HomePage: React.FC = () => {
 
           <div className="md:col-span-4 flex items-center gap-3">
             <label htmlFor="price-filter" className="text-xs text-[#18181B]/70 whitespace-nowrap">
-              Hasta{' '}
-              <strong className="tabular-nums text-[#18181B]">
-                {formatMoney(maxPrice, settings.currency_symbol)}
-              </strong>
+              {maxPrice === null ? (
+                <span>
+                  Precio: <strong className="text-[#18181B]">Sin límite</strong>
+                </span>
+              ) : (
+                <>
+                  Hasta{' '}
+                  <strong className="tabular-nums text-[#18181B]">
+                    {formatMoney(maxPrice, settings.currency_symbol)}
+                  </strong>
+                </>
+              )}
             </label>
             <input
               id="price-filter"
               type="range"
               min={15}
-              max={150}
+              max={sliderMax}
               step={5}
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(Number(e.target.value))}
+              value={maxPrice ?? sliderMax}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setMaxPrice(val >= sliderMax ? null : val);
+              }}
               className="w-full accent-[#9A7B36] cursor-pointer"
             />
+            {maxPrice !== null && (
+              <button
+                type="button"
+                onClick={() => setMaxPrice(null)}
+                className="text-[11px] font-medium text-[#9A7B36] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                Todos
+              </button>
+            )}
           </div>
 
           <div className="md:col-span-3 flex items-center gap-2">
@@ -236,7 +268,7 @@ export const HomePage: React.FC = () => {
                 setSelectedCategory('all');
                 setCollectionTab('todos');
                 setSearchQuery('');
-                setMaxPrice(150);
+                setMaxPrice(null);
               }}
               className="mt-2 px-5 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-medium cursor-pointer"
             >
