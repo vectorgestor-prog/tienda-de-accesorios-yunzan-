@@ -5,12 +5,14 @@ import {
   Download,
   Laptop,
   Monitor,
+  RefreshCw,
   Smartphone,
+  Wifi,
   WifiOff,
   X,
 } from 'lucide-react';
+import { useStore } from '../context/StoreContext';
 import { InstallPlatform, usePWAInstall } from '../hooks/usePWAInstall';
-import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 interface PWAInstallButtonProps {
   variant?: 'navbar' | 'footer' | 'mobile-menu';
@@ -281,16 +283,58 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 };
 
 export const OfflineIndicator: React.FC = () => {
-  const isOnline = useOnlineStatus();
-  if (isOnline) return null;
+  const {
+    isOnline,
+    offlineModeEnabled,
+    pendingSyncCount,
+    isSyncing,
+    toggleOfflineMode,
+    syncPendingChanges,
+  } = useStore();
+
+  const effectiveOffline = !isOnline || offlineModeEnabled;
+  if (!effectiveOffline && pendingSyncCount === 0) return null;
 
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-md bg-[#18181B] border border-[#C9A962] px-3.5 py-2 text-xs font-medium text-[#FAF7F2] shadow-lg"
+      className="fixed bottom-4 left-4 z-50 flex flex-wrap items-center gap-2.5 rounded-md bg-[#18181B] border border-[#C9A962] px-3.5 py-2 text-xs font-medium text-[#FAF7F2] shadow-lg max-w-[calc(100vw-2rem)]"
     >
-      <WifiOff className="w-3.5 h-3.5 text-[#C9A962]" />
-      <span>Sin conexión — Mostrando catálogo guardado</span>
+      {effectiveOffline ? (
+        <WifiOff className="w-3.5 h-3.5 text-[#C9A962] shrink-0" />
+      ) : (
+        <Wifi className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+      )}
+      <span>
+        {!isOnline
+          ? 'Sin conexión — Modo Offline activo'
+          : offlineModeEnabled
+          ? 'Modo Offline manual activo'
+          : `${pendingSyncCount} cambio(s) listos para sincronizar`}
+        {effectiveOffline && pendingSyncCount > 0 ? ` (${pendingSyncCount} pendiente(s))` : ''}
+      </span>
+
+      {offlineModeEnabled && isOnline && (
+        <button
+          type="button"
+          onClick={() => void toggleOfflineMode(false)}
+          className="px-2.5 py-1 rounded bg-[#C9A962] text-[#18181B] font-semibold hover:bg-[#d8b973] transition-colors cursor-pointer"
+        >
+          Volver a línea
+        </button>
+      )}
+
+      {!effectiveOffline && pendingSyncCount > 0 && (
+        <button
+          type="button"
+          disabled={isSyncing}
+          onClick={() => void syncPendingChanges()}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#C9A962] text-[#18181B] font-semibold hover:bg-[#d8b973] disabled:opacity-50 transition-colors cursor-pointer"
+        >
+          <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
+          <span>{isSyncing ? 'Sincronizando...' : 'Sincronizar'}</span>
+        </button>
+      )}
     </div>
   );
 };

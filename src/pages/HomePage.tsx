@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowUpDown,
   Crown,
@@ -15,12 +15,10 @@ import { HeroBanner } from '../components/HeroBanner';
 import { ProductCard } from '../components/ProductCard';
 import { StoreLocationMap } from '../components/StoreLocationMap';
 import { useStore } from '../context/StoreContext';
-import { formatMoney } from '../utils/formatters';
+import { Product } from '../types';
 
 type CollectionTab = 'todos' | 'mas-vendidos' | 'nuevos';
 type SortMode = 'recientes' | 'relevancia' | 'menor-precio' | 'mayor-precio' | 'mas-vendidos';
-
-const CATALOG_BATCH_SIZE = 24;
 
 const CATEGORY_ICON_MAP: Record<string, React.ReactNode> = {
   Crown: <Crown className="w-4 h-4" />,
@@ -44,21 +42,14 @@ export const HomePage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [collectionTab, setCollectionTab] = useState<CollectionTab>('todos');
   const [searchQuery, setSearchQuery] = useState('');
-  const [maxPrice, setMaxPrice] = useState<number | null>(null);
   const [sortBy, setSortBy] = useState<SortMode>('recientes');
-  const [visibleCount, setVisibleCount] = useState(CATALOG_BATCH_SIZE);
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
-
-  const sliderMax = useMemo(() => {
-    const highest = products.reduce((maxVal, p) => {
-      const effective = p.sale_price ?? p.price;
-      return effective > maxVal ? effective : maxVal;
-    }, 150);
-    return Math.max(150, Math.ceil(highest / 10) * 10);
-  }, [products]);
 
   const activeCategories = useMemo(
-    () => categories.filter((c) => c.active),
+    () =>
+      categories
+        .filter((c) => c.active)
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order),
     [categories]
   );
 
@@ -74,10 +65,8 @@ export const HomePage: React.FC = () => {
       if (!p.active) return false;
       if (selectedCategory !== 'all' && p.category_slug !== selectedCategory) return false;
       if (collectionTab === 'mas-vendidos' && !p.best_seller) return false;
-      const effectivePrice = p.sale_price ?? p.price;
-      if (maxPrice !== null && effectivePrice > maxPrice) return false;
       if (query) {
-        const hay = `${p.name} ${p.description} ${p.category_slug}`.toLowerCase();
+        const hay = `${p.name} ${p.description} ${categoryMap.get(p.category_slug) || p.category_slug}`.toLowerCase();
         if (!hay.includes(query)) return false;
       }
       return true;
@@ -100,34 +89,44 @@ export const HomePage: React.FC = () => {
       sorted.sort((a, b) => Number(b.featured) - Number(a.featured));
     }
     return sorted;
-  }, [products, selectedCategory, collectionTab, maxPrice, searchQuery, sortBy]);
+  }, [products, selectedCategory, collectionTab, searchQuery, sortBy, categoryMap]);
 
-  useEffect(() => {
-    setVisibleCount(CATALOG_BATCH_SIZE);
-  }, [selectedCategory, collectionTab, maxPrice, searchQuery, sortBy]);
+  const shouldGroupByCategory =
+    selectedCategory === 'all' &&
+    collectionTab === 'todos' &&
+    !searchQuery.trim();
 
-  useEffect(() => {
-    const target = loadMoreRef.current;
-    if (!target) return;
-    if (visibleCount >= filteredProducts.length) return;
+  const groupedByCategory = useMemo(() => {
+    if (!shouldGroupByCategory) return [];
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleCount((prev) => Math.min(filteredProducts.length, prev + CATALOG_BATCH_SIZE));
-        }
-      },
-      { rootMargin: '400px 0px' }
-    );
+    const activeSlugs = new Set(activeCategories.map((c) => c.slug));
+    const sections: { key: string; slug: string; title: string; icon?: string; items: Product[] }[] = [];
 
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, [filteredProducts.length, visibleCount]);
+    for (const cat of activeCategories) {
+      const items = filteredProducts.filter((p) => p.category_slug === cat.slug);
+      if (items.length > 0) {
+        sections.push({
+          key: cat.id,
+          slug: cat.slug,
+          title: cat.name,
+          icon: cat.icon,
+          items,
+        });
+      }
+    }
 
-  const visibleProducts = useMemo(
-    () => filteredProducts.slice(0, visibleCount),
-    [filteredProducts, visibleCount]
-  );
+    const uncategorized = filteredProducts.filter((p) => !activeSlugs.has(p.category_slug));
+    if (uncategorized.length > 0) {
+      sections.push({
+        key: 'otros',
+        slug: 'otros',
+        title: 'Otros Artículos',
+        items: uncategorized,
+      });
+    }
+
+    return sections;
+  }, [shouldGroupByCategory, activeCategories, filteredProducts]);
 
   const effectiveBcvRate = rates.bcv_rate || settings.bcv_rate;
 
@@ -196,7 +195,7 @@ export const HomePage: React.FC = () => {
       {/* 3. Flash Deals with Countdown */}
       <FlashDeals products={products} flashSaleEnd={settings.flash_sale_end} />
 
-      {/* 4. Main Catalog with Search, Tabs, Price & Sort Filters */}
+      {/* 4. Main Catalog Grouped by Category (sin filtro de precio) */}
       <section id="catalogo" className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-[#18181B]/10">
           <div>
@@ -204,14 +203,13 @@ export const HomePage: React.FC = () => {
               Curaduría Yunzan
             </p>
             <h2 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
-              Pelucas, Extensiones y Accesorios
+              {selectedCategory === 'all'
+                ? 'Pelucas, Extensiones y Accesorios'
+                : categoryMap.get(selectedCategory) || 'Catálogo por Categoría'}
             </h2>
             <p className="text-xs text-[#18181B]/60 mt-1 tabular-nums">
               {filteredProducts.length}{' '}
-              {filteredProducts.length === 1 ? 'producto disponible' : 'productos disponibles'}
-              {visibleProducts.length < filteredProducts.length && (
-                <span> · mostrando {visibleProducts.length}</span>
-              )}
+              {filteredProducts.length === 1 ? 'artículo disponible' : 'artículos disponibles'}
             </p>
           </div>
 
@@ -240,59 +238,20 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Search & Filter Toolbar */}
+        {/* Search & Sort Toolbar */}
         <div className="mt-6 grid grid-cols-1 md:grid-cols-12 gap-4 items-center bg-white border border-[#18181B]/10 rounded-lg p-4">
-          <div className="md:col-span-5 relative">
+          <div className="md:col-span-8 relative">
             <Search className="w-4 h-4 text-[#18181B]/45 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar pelucas, extensiones, pinzas, cepillos..."
+              placeholder="Buscar pelucas, extensiones, pinzas, cepillos o categoría..."
               className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md focus:outline-none focus:border-[#9A7B36]"
             />
           </div>
 
-          <div className="md:col-span-4 flex items-center gap-3">
-            <label htmlFor="price-filter" className="text-xs text-[#18181B]/70 whitespace-nowrap">
-              {maxPrice === null ? (
-                <span>
-                  Precio: <strong className="text-[#18181B]">Sin límite</strong>
-                </span>
-              ) : (
-                <>
-                  Hasta{' '}
-                  <strong className="tabular-nums text-[#18181B]">
-                    {formatMoney(maxPrice, settings.currency_symbol)}
-                  </strong>
-                </>
-              )}
-            </label>
-            <input
-              id="price-filter"
-              type="range"
-              min={15}
-              max={sliderMax}
-              step={5}
-              value={maxPrice ?? sliderMax}
-              onChange={(e) => {
-                const val = Number(e.target.value);
-                setMaxPrice(val >= sliderMax ? null : val);
-              }}
-              className="w-full accent-[#9A7B36] cursor-pointer"
-            />
-            {maxPrice !== null && (
-              <button
-                type="button"
-                onClick={() => setMaxPrice(null)}
-                className="text-[11px] font-medium text-[#9A7B36] hover:underline whitespace-nowrap cursor-pointer"
-              >
-                Todos
-              </button>
-            )}
-          </div>
-
-          <div className="md:col-span-3 flex items-center gap-2">
+          <div className="md:col-span-4 flex items-center gap-2">
             <ArrowUpDown className="w-4 h-4 text-[#18181B]/50 shrink-0" />
             <select
               aria-label="Ordenar productos"
@@ -309,14 +268,14 @@ export const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Product Grid */}
+        {/* Product Display — Todos los artículos agrupados por categoría o filtrados */}
         {filteredProducts.length === 0 ? (
           <div className="mt-10 bg-white border border-[#18181B]/10 rounded-lg p-12 text-center space-y-3">
             <p className="font-serif text-2xl text-[#18181B]">
               No encontramos piezas con ese filtro
             </p>
             <p className="text-sm text-[#18181B]/65">
-              Prueba ajustando el rango de precio o seleccionando todas las categorías.
+              Prueba limpiando el buscador o seleccionando todas las categorías.
             </p>
             <button
               type="button"
@@ -324,46 +283,75 @@ export const HomePage: React.FC = () => {
                 setSelectedCategory('all');
                 setCollectionTab('todos');
                 setSearchQuery('');
-                setMaxPrice(null);
               }}
               className="mt-2 px-5 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-medium cursor-pointer"
             >
-              Restablecer filtros
+              Ver todo el catálogo
             </button>
           </div>
-        ) : (
-          <>
-            <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {visibleProducts.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  categoryName={categoryMap.get(product.category_slug) || product.category_slug}
-                  currencySymbol={settings.currency_symbol}
-                  bcvRate={effectiveBcvRate}
-                  onAddToCart={addToCart}
-                  onSelectProduct={setSelectedProduct}
-                />
-              ))}
-            </div>
+        ) : shouldGroupByCategory ? (
+          <div className="mt-8 space-y-12">
+            {groupedByCategory.map((group) => (
+              <div key={group.key} className="space-y-4">
+                <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#18181B]/10">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[#9A7B36]">
+                      {(group.icon && CATEGORY_ICON_MAP[group.icon]) || (
+                        <Sparkles className="w-4 h-4" />
+                      )}
+                    </span>
+                    <h3 className="font-serif text-2xl font-semibold text-[#18181B]">
+                      {group.title}
+                    </h3>
+                    <span className="text-xs text-[#18181B]/55 font-mono tabular-nums">
+                      ({group.items.length})
+                    </span>
+                  </div>
 
-            {visibleProducts.length < filteredProducts.length && (
-              <div ref={loadMoreRef} className="mt-8 flex flex-col items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setVisibleCount((prev) =>
-                      Math.min(filteredProducts.length, prev + CATALOG_BATCH_SIZE)
-                    )
-                  }
-                  className="px-6 py-2.5 rounded-md border border-[#18181B]/20 bg-white text-xs font-semibold text-[#18181B] hover:border-[#C9A962] hover:bg-[#F3EDE2] transition-colors cursor-pointer"
-                >
-                  Cargar más productos ({filteredProducts.length - visibleProducts.length}{' '}
-                  restantes)
-                </button>
+                  {group.slug !== 'otros' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCategory(group.slug);
+                        document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
+                      }}
+                      className="text-xs font-medium text-[#9A7B36] hover:underline whitespace-nowrap cursor-pointer"
+                    >
+                      Solo esta categoría
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+                  {group.items.map((product) => (
+                    <ProductCard
+                      key={product.id}
+                      product={product}
+                      categoryName={categoryMap.get(product.category_slug) || product.category_slug}
+                      currencySymbol={settings.currency_symbol}
+                      bcvRate={effectiveBcvRate}
+                      onAddToCart={addToCart}
+                      onSelectProduct={setSelectedProduct}
+                    />
+                  ))}
+                </div>
               </div>
-            )}
-          </>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6">
+            {filteredProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                categoryName={categoryMap.get(product.category_slug) || product.category_slug}
+                currencySymbol={settings.currency_symbol}
+                bcvRate={effectiveBcvRate}
+                onAddToCart={addToCart}
+                onSelectProduct={setSelectedProduct}
+              />
+            ))}
+          </div>
         )}
       </section>
 

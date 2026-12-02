@@ -231,7 +231,7 @@ export const CartDrawer: React.FC = () => {
       <aside
         aria-label="Carrito de compras"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-[#FAF7F2] h-full flex flex-col shadow-2xl border-l border-[#18181B]/10"
+        className="w-full max-w-md bg-[#FAF7F2] h-[100dvh] flex flex-col shadow-2xl border-l border-[#18181B]/10 pb-[env(safe-area-inset-bottom)]"
       >
         {/* Header */}
         <div className="px-5 py-4 border-b border-[#18181B]/10 flex items-center justify-between bg-white">

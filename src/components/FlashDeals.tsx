@@ -15,8 +15,6 @@ interface TimeLeft {
   seconds: string;
 }
 
-const FLASH_BATCH_SIZE = 12;
-
 function calculateTimeLeft(endIso: string): TimeLeft {
   const diff = Math.max(0, new Date(endIso).getTime() - Date.now());
   const totalSeconds = Math.floor(diff / 1000);
@@ -33,7 +31,6 @@ function calculateTimeLeft(endIso: string): TimeLeft {
 export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }) => {
   const { categories, settings, rates, addToCart, setSelectedProduct } = useStore();
   const [timeLeft, setTimeLeft] = useState<TimeLeft>(() => calculateTimeLeft(flashSaleEnd));
-  const [visibleCount, setVisibleCount] = useState(FLASH_BATCH_SIZE);
 
   useEffect(() => {
     setTimeLeft(calculateTimeLeft(flashSaleEnd));
@@ -56,8 +53,6 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
 
   if (flashItems.length === 0) return null;
 
-  const visibleFlashItems = flashItems.slice(0, visibleCount);
-  const hasMore = visibleFlashItems.length < flashItems.length;
   const effectiveBcvRate = rates.bcv_rate || settings.bcv_rate;
 
   return (
@@ -81,8 +76,8 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-        {visibleFlashItems.map((product) => (
+      <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
+        {flashItems.map((product) => (
           <ProductCard
             key={product.id}
             product={product}
@@ -94,18 +89,6 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
           />
         ))}
       </div>
-
-      {hasMore && (
-        <div className="mt-6 text-center">
-          <button
-            type="button"
-            onClick={() => setVisibleCount((prev) => prev + FLASH_BATCH_SIZE)}
-            className="px-5 py-2.5 rounded-md border border-[#18181B]/20 bg-white text-xs font-semibold text-[#18181B] hover:border-[#C9A962] hover:bg-[#F3EDE2] transition-colors cursor-pointer"
-          >
-            Mostrar más ofertas ({flashItems.length - visibleFlashItems.length} restantes)
-          </button>
-        </div>
-      )}
     </section>
   );
 };

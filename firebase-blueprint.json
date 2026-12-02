@@ -1,0 +1,431 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Perfil de usuario autenticado vinculado a Firebase Auth UID",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "full_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "role": { "type": "string", "enum": ["customer", "admin"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "full_name", "role", "createdAt", "updatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registro de administrador autorizado por UID",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Categoría del catálogo Yunzan",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "icon": { "type": "string", "maxLength": 60 },
+        "sort_order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "icon", "sort_order", "active", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Artículo de la tienda Yunzan (peluca, extensión o accesorio)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "slug": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "category_slug": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "price": { "type": "number" },
+        "sale_price": { "type": "number" },
+        "stock": { "type": "number" },
+        "images": { "type": "array", "description": "Lista acotada de hasta 6 URLs o WebP optimizados" },
+        "variants": { "type": "object", "description": "Colores y tamaños disponibles" },
+        "featured": { "type": "boolean" },
+        "best_seller": { "type": "boolean" },
+        "flash_deal": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "sales_count": { "type": "number" },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "slug",
+        "description",
+        "category_slug",
+        "price",
+        "stock",
+        "images",
+        "variants",
+        "featured",
+        "best_seller",
+        "flash_deal",
+        "active",
+        "sales_count",
+        "created_at",
+        "updated_at",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Banner editorial del carrusel principal",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 600 },
+        "cta_text": { "type": "string", "maxLength": 80 },
+        "cta_link": { "type": "string", "maxLength": 200 },
+        "image_url": { "type": "string", "maxLength": 350000 },
+        "sort_order": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "subtitle", "cta_text", "cta_link", "image_url", "sort_order", "active", "createdAt", "updatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Reseña destacada de cliente",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "author_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "featured": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "author_name", "city", "rating", "comment", "featured", "createdAt"]
+    },
+    "StoreSettingsDoc": {
+      "title": "StoreSettingsDoc",
+      "description": "Configuración pública de tienda, tasas y métodos de pago manuales",
+      "type": "object",
+      "properties": {
+        "store_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "tagline": { "type": "string", "maxLength": 300 },
+        "logo_url": { "type": "string", "maxLength": 350000 },
+        "whatsapp_number": { "type": "string", "maxLength": 32 },
+        "partner_code": { "type": "string", "maxLength": 80 },
+        "currency_symbol": { "type": "string", "maxLength": 12 },
+        "shipping_cost": { "type": "number" },
+        "free_shipping_enabled": { "type": "boolean" },
+        "free_shipping_threshold": { "type": "number" },
+        "primary_color": { "type": "string", "maxLength": 24 },
+        "secondary_color": { "type": "string", "maxLength": 24 },
+        "background_color": { "type": "string", "maxLength": 24 },
+        "store_address": { "type": "string", "maxLength": 400 },
+        "store_lat": { "type": "number" },
+        "store_lng": { "type": "number" },
+        "store_hours": { "type": "string", "maxLength": 200 },
+        "flash_sale_end": { "type": "string", "maxLength": 64 },
+        "fiscal_razon_social": { "type": "string", "maxLength": 200 },
+        "fiscal_rif": { "type": "string", "maxLength": 40 },
+        "iva_percent": { "type": "number" },
+        "igtf_percent": { "type": "number" },
+        "enable_igtf": { "type": "boolean" },
+        "bcv_rate": { "type": "number" },
+        "binance_usdt_rate": { "type": "number" },
+        "rates_updated_at": { "type": "string", "maxLength": 64 },
+        "auto_update_rates": { "type": "boolean" },
+        "payment_methods": { "type": "array" },
+        "turnstile_enabled": { "type": "boolean" },
+        "turnstile_site_key": { "type": "string", "maxLength": 200 },
+        "turnstile_verify_url": { "type": "string", "maxLength": 300 },
+        "turnstile_theme": { "type": "string", "enum": ["dark", "light", "auto"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["store_name", "whatsapp_number", "currency_symbol", "payment_methods", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pedido completo con datos privados de entrega del cliente",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "order_code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partner_code": { "type": "string", "maxLength": 80 },
+        "order_source": { "type": "string", "maxLength": 80 },
+        "customer_user_id": { "type": "string", "maxLength": 128 },
+        "customer_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "customer_document": { "type": "string", "maxLength": 40 },
+        "customer_phone": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "customer_address": { "type": "string", "minLength": 4, "maxLength": 400 },
+        "customer_notes": { "type": "string", "maxLength": 500 },
+        "internal_notes": { "type": "string", "maxLength": 500 },
+        "payment_method": { "type": "string", "maxLength": 80 },
+        "payment_method_label": { "type": "string", "maxLength": 120 },
+        "payment_reference": { "type": "string", "maxLength": 120 },
+        "bcv_rate": { "type": "number" },
+        "binance_rate": { "type": "number" },
+        "igtf_amount": { "type": "number" },
+        "total_ves": { "type": "number" },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "shipping_cost": { "type": "number" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["Recibido", "Confirmado", "Preparando", "Enviado", "Entregado", "Cancelado"] },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "order_code",
+        "partner_code",
+        "order_source",
+        "customer_user_id",
+        "customer_name",
+        "customer_phone",
+        "customer_address",
+        "items",
+        "subtotal",
+        "shipping_cost",
+        "total",
+        "status",
+        "created_at",
+        "updated_at",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderTracking": {
+      "title": "OrderTracking",
+      "description": "Proyección pública sin PII para seguimiento de pedido por código YZ",
+      "type": "object",
+      "properties": {
+        "order_code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partner_code": { "type": "string", "maxLength": 80 },
+        "order_source": { "type": "string", "maxLength": 80 },
+        "customer_first_name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "shipping_cost": { "type": "number" },
+        "total": { "type": "number" },
+        "status": { "type": "string", "enum": ["Recibido", "Confirmado", "Preparando", "Enviado", "Entregado", "Cancelado"] },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "order_code",
+        "partner_code",
+        "order_source",
+        "customer_first_name",
+        "items",
+        "subtotal",
+        "shipping_cost",
+        "total",
+        "status",
+        "created_at",
+        "updated_at",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Factura digital SENIAT privada para el cliente propietario y administradores",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invoice_number": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "control_number": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "order_id": { "type": "string", "maxLength": 128 },
+        "order_code": { "type": "string", "minLength": 3, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partner_code": { "type": "string", "maxLength": 80 },
+        "order_source": { "type": "string", "maxLength": 80 },
+        "issuer_razon_social": { "type": "string", "maxLength": 200 },
+        "issuer_rif": { "type": "string", "maxLength": 40 },
+        "issuer_address": { "type": "string", "maxLength": 400 },
+        "issuer_phone": { "type": "string", "maxLength": 40 },
+        "customer_user_id": { "type": "string", "maxLength": 128 },
+        "customer_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "customer_document": { "type": "string", "maxLength": 40 },
+        "customer_phone": { "type": "string", "maxLength": 40 },
+        "customer_address": { "type": "string", "maxLength": 400 },
+        "items": { "type": "array" },
+        "taxable_base_usd": { "type": "number" },
+        "iva_percent": { "type": "number" },
+        "iva_amount_usd": { "type": "number" },
+        "exempt_amount_usd": { "type": "number" },
+        "shipping_cost_usd": { "type": "number" },
+        "igtf_percent": { "type": "number" },
+        "igtf_amount_usd": { "type": "number" },
+        "total_usd": { "type": "number" },
+        "bcv_rate": { "type": "number" },
+        "binance_rate": { "type": "number" },
+        "iva_amount_ves": { "type": "number" },
+        "total_ves_bcv": { "type": "number" },
+        "total_ves_binance": { "type": "number" },
+        "payment_method": { "type": "string", "maxLength": 80 },
+        "payment_method_label": { "type": "string", "maxLength": 120 },
+        "payment_reference": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Emitida", "Pagada", "Anulada"] },
+        "issued_at": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "invoice_number",
+        "control_number",
+        "order_code",
+        "customer_user_id",
+        "customer_name",
+        "customer_document",
+        "items",
+        "total_usd",
+        "status",
+        "issued_at",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CompletedTransaction": {
+      "title": "CompletedTransaction",
+      "description": "Transacción completada al entregar un pedido",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "transaction_ref": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "order_code": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "partner_code": { "type": "string", "maxLength": 80 },
+        "order_source": { "type": "string", "maxLength": 80 },
+        "customer_user_id": { "type": "string", "maxLength": 128 },
+        "customer_name": { "type": "string", "maxLength": 160 },
+        "customer_phone": { "type": "string", "maxLength": 40 },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "shipping_cost": { "type": "number" },
+        "total": { "type": "number" },
+        "completed_at": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "transaction_ref", "order_code", "customer_user_id", "customer_name", "items", "total", "completed_at", "createdAt"]
+    },
+    "CRMCustomer": {
+      "title": "CRMCustomer",
+      "description": "Perfil CRM y KYC privado del cliente",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "full_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "business_name": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 400 },
+        "city": { "type": "string", "maxLength": 100 },
+        "document_type": { "type": "string", "enum": ["V", "E", "J", "Pasaporte"] },
+        "document_number": { "type": "string", "maxLength": 40 },
+        "segment": { "type": "string", "enum": ["Minorista", "Mayorista", "VIP"] },
+        "kyc_status": { "type": "string", "enum": ["unsubmitted", "pending", "verified", "rejected"] },
+        "kyc_rejection_reason": { "type": "string", "maxLength": 300 },
+        "kyc_id_front_path": { "type": "string", "maxLength": 350000 },
+        "kyc_selfie_path": { "type": "string", "maxLength": 350000 },
+        "kyc_submitted_at": { "type": "string", "maxLength": 64 },
+        "kyc_verified_at": { "type": "string", "maxLength": 64 },
+        "credit_limit": { "type": "number" },
+        "discount_percent": { "type": "number" },
+        "tags": { "type": "array" },
+        "internal_notes": { "type": "string", "maxLength": 1000 },
+        "created_at": { "type": "string", "maxLength": 64 },
+        "updated_at": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "user_id",
+        "email",
+        "full_name",
+        "document_type",
+        "segment",
+        "kyc_status",
+        "credit_limit",
+        "discount_percent",
+        "tags",
+        "created_at",
+        "updated_at",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Perfiles privados de usuario autenticados"
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Registro de administradores autorizados"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Categorías públicas del catálogo"
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Productos públicos del catálogo Yunzan"
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "Banners promocionales del inicio"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Reseñas verificadas de clientes"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettingsDoc" },
+      "description": "Configuración pública de tienda, tasas y métodos de pago"
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Pedidos privados con datos completos de cliente"
+    },
+    "/order_tracking/{orderCode}": {
+      "schema": { "$ref": "#/entities/OrderTracking" },
+      "description": "Estado público de seguimiento sin PII por código de pedido"
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/Invoice" },
+      "description": "Facturas digitales SENIAT privadas"
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/CompletedTransaction" },
+      "description": "Historial privado de transacciones completadas"
+    },
+    "/crm_customers/{crmId}": {
+      "schema": { "$ref": "#/entities/CRMCustomer" },
+      "description": "Perfiles CRM y KYC privados de clientes"
+    }
+  }
+}

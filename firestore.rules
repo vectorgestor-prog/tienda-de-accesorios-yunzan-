@@ -1,0 +1,710 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives & Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'vectorgestor@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNullableStr(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isNonNegNum(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Strict Schema + Keys + Bounds + Types)
+    // -------------------------------------------------------------------------
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'full_name', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'full_name', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isStr(data.email, 3, 200)
+        && isStr(data.full_name, 1, 160)
+        && data.role in ['customer', 'admin']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && isStr(data.email, 3, 200)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'icon', 'sort_order', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'slug', 'icon', 'sort_order', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isStr(data.name, 1, 120)
+        && isStr(data.slug, 1, 120)
+        && isStr(data.icon, 0, 60)
+        && isNonNegNum(data.sort_order)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'id', 'name', 'slug', 'description', 'category_slug', 'price', 'sale_price',
+          'stock', 'images', 'variants', 'featured', 'best_seller', 'flash_deal',
+          'active', 'sales_count', 'created_at', 'updated_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'slug', 'description', 'category_slug', 'price', 'sale_price',
+          'stock', 'images', 'variants', 'featured', 'best_seller', 'flash_deal',
+          'active', 'sales_count', 'created_at', 'updated_at', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.name, 1, 200)
+        && isStr(data.slug, 1, 200)
+        && isStr(data.description, 0, 4000)
+        && isStr(data.category_slug, 1, 120)
+        && isNonNegNum(data.price)
+        && (data.sale_price == null || isNonNegNum(data.sale_price))
+        && isNonNegNum(data.stock)
+        && data.images is list
+        && data.images.size() <= 6
+        && (data.images.size() == 0 || isStr(data.images[0], 0, 350000))
+        && data.variants is map
+        && data.variants.keys().hasAll(['colors', 'sizes'])
+        && data.variants.keys().hasOnly(['colors', 'sizes'])
+        && data.variants.colors is list
+        && data.variants.colors.size() <= 30
+        && (data.variants.colors.size() == 0 || isStr(data.variants.colors[0], 1, 80))
+        && data.variants.sizes is list
+        && data.variants.sizes.size() <= 30
+        && (data.variants.sizes.size() == 0 || isStr(data.variants.sizes[0], 1, 80))
+        && data.featured is bool
+        && data.best_seller is bool
+        && data.flash_deal is bool
+        && data.active is bool
+        && isNonNegNum(data.sales_count)
+        && isStr(data.created_at, 1, 64)
+        && isStr(data.updated_at, 1, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBanner(data) {
+      return data.keys().hasAll(['id', 'title', 'subtitle', 'cta_text', 'cta_link', 'image_url', 'sort_order', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'subtitle', 'cta_text', 'cta_link', 'image_url', 'sort_order', 'active', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isStr(data.title, 1, 200)
+        && isStr(data.subtitle, 0, 600)
+        && isStr(data.cta_text, 0, 80)
+        && isStr(data.cta_link, 0, 200)
+        && isStr(data.image_url, 0, 350000)
+        && isNonNegNum(data.sort_order)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReview(data) {
+      return data.keys().hasAll(['id', 'author_name', 'city', 'rating', 'comment', 'featured', 'createdAt'])
+        && data.keys().hasOnly(['id', 'author_name', 'city', 'rating', 'comment', 'featured', 'createdAt'])
+        && isValidId(data.id)
+        && isStr(data.author_name, 1, 120)
+        && isStr(data.city, 0, 80)
+        && (data.rating is int || data.rating is float) && data.rating >= 1 && data.rating <= 5
+        && isStr(data.comment, 1, 1000)
+        && data.featured is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSettings(data) {
+      return data.keys().hasAll([
+          'store_name', 'tagline', 'logo_url', 'whatsapp_number', 'partner_code',
+          'currency_symbol', 'shipping_cost', 'free_shipping_enabled', 'free_shipping_threshold',
+          'primary_color', 'secondary_color', 'background_color', 'store_address',
+          'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
+          'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
+          'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
+          'payment_methods', 'turnstile_enabled', 'turnstile_site_key', 'turnstile_verify_url',
+          'turnstile_theme', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'store_name', 'tagline', 'logo_url', 'whatsapp_number', 'partner_code',
+          'currency_symbol', 'shipping_cost', 'free_shipping_enabled', 'free_shipping_threshold',
+          'primary_color', 'secondary_color', 'background_color', 'store_address',
+          'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
+          'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
+          'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
+          'payment_methods', 'turnstile_enabled', 'turnstile_site_key', 'turnstile_verify_url',
+          'turnstile_theme', 'updatedAt'
+        ])
+        && isStr(data.store_name, 1, 160)
+        && isStr(data.tagline, 0, 300)
+        && isStr(data.logo_url, 0, 350000)
+        && isStr(data.whatsapp_number, 5, 32)
+        && isStr(data.partner_code, 0, 80)
+        && isStr(data.currency_symbol, 1, 12)
+        && isNonNegNum(data.shipping_cost)
+        && data.free_shipping_enabled is bool
+        && isNonNegNum(data.free_shipping_threshold)
+        && isStr(data.primary_color, 1, 24)
+        && isStr(data.secondary_color, 1, 24)
+        && isStr(data.background_color, 1, 24)
+        && isStr(data.store_address, 0, 400)
+        && (data.store_lat is int || data.store_lat is float) && data.store_lat >= -90 && data.store_lat <= 90
+        && (data.store_lng is int || data.store_lng is float) && data.store_lng >= -180 && data.store_lng <= 180
+        && isStr(data.store_hours, 0, 200)
+        && isStr(data.flash_sale_end, 0, 64)
+        && isStr(data.fiscal_razon_social, 0, 200)
+        && isStr(data.fiscal_rif, 0, 40)
+        && isNonNegNum(data.iva_percent)
+        && isNonNegNum(data.igtf_percent)
+        && data.enable_igtf is bool
+        && isNonNegNum(data.bcv_rate)
+        && isNonNegNum(data.binance_usdt_rate)
+        && isStr(data.rates_updated_at, 0, 64)
+        && data.auto_update_rates is bool
+        && data.payment_methods is list
+        && data.payment_methods.size() <= 30
+        && (data.payment_methods.size() == 0 || data.payment_methods[0] is map)
+        && data.turnstile_enabled is bool
+        && isStr(data.turnstile_site_key, 0, 200)
+        && isStr(data.turnstile_verify_url, 0, 300)
+        && data.turnstile_theme in ['dark', 'light', 'auto']
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'id', 'order_code', 'partner_code', 'order_source', 'customer_user_id',
+          'customer_name', 'customer_document', 'customer_phone', 'customer_address',
+          'customer_notes', 'internal_notes', 'payment_method', 'payment_method_label',
+          'payment_reference', 'bcv_rate', 'binance_rate', 'igtf_amount', 'total_ves',
+          'items', 'subtotal', 'shipping_cost', 'total', 'status',
+          'created_at', 'updated_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'order_code', 'partner_code', 'order_source', 'customer_user_id',
+          'customer_name', 'customer_document', 'customer_phone', 'customer_address',
+          'customer_notes', 'internal_notes', 'payment_method', 'payment_method_label',
+          'payment_reference', 'bcv_rate', 'binance_rate', 'igtf_amount', 'total_ves',
+          'items', 'subtotal', 'shipping_cost', 'total', 'status',
+          'created_at', 'updated_at', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.order_code)
+        && isStr(data.partner_code, 0, 80)
+        && isStr(data.order_source, 0, 80)
+        && isNullableStr(data.customer_user_id, 128)
+        && isStr(data.customer_name, 1, 160)
+        && isStr(data.customer_document, 0, 40)
+        && isStr(data.customer_phone, 4, 40)
+        && isStr(data.customer_address, 4, 400)
+        && isStr(data.customer_notes, 0, 500)
+        && isStr(data.internal_notes, 0, 500)
+        && isStr(data.payment_method, 0, 80)
+        && isStr(data.payment_method_label, 0, 120)
+        && isStr(data.payment_reference, 0, 120)
+        && isNonNegNum(data.bcv_rate)
+        && isNonNegNum(data.binance_rate)
+        && isNonNegNum(data.igtf_amount)
+        && isNonNegNum(data.total_ves)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && isNonNegNum(data.subtotal)
+        && isNonNegNum(data.shipping_cost)
+        && isNonNegNum(data.total)
+        && data.status in ['Recibido', 'Confirmado', 'Preparando', 'Enviado', 'Entregado', 'Cancelado']
+        && isStr(data.created_at, 1, 64)
+        && isStr(data.updated_at, 1, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderTracking(data) {
+      return data.keys().hasAll([
+          'order_code', 'partner_code', 'order_source', 'customer_first_name',
+          'items', 'subtotal', 'shipping_cost', 'total', 'status',
+          'created_at', 'updated_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'order_code', 'partner_code', 'order_source', 'customer_first_name',
+          'items', 'subtotal', 'shipping_cost', 'total', 'status',
+          'created_at', 'updated_at', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.order_code)
+        && isStr(data.partner_code, 0, 80)
+        && isStr(data.order_source, 0, 80)
+        && isStr(data.customer_first_name, 1, 80)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && isNonNegNum(data.subtotal)
+        && isNonNegNum(data.shipping_cost)
+        && isNonNegNum(data.total)
+        && data.status in ['Recibido', 'Confirmado', 'Preparando', 'Enviado', 'Entregado', 'Cancelado']
+        && isStr(data.created_at, 1, 64)
+        && isStr(data.updated_at, 1, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'id', 'invoice_number', 'control_number', 'order_id', 'order_code',
+          'partner_code', 'order_source', 'issuer_razon_social', 'issuer_rif',
+          'issuer_address', 'issuer_phone', 'customer_user_id', 'customer_name',
+          'customer_document', 'customer_phone', 'customer_address', 'items',
+          'taxable_base_usd', 'iva_percent', 'iva_amount_usd', 'exempt_amount_usd',
+          'shipping_cost_usd', 'igtf_percent', 'igtf_amount_usd', 'total_usd',
+          'bcv_rate', 'binance_rate', 'iva_amount_ves', 'total_ves_bcv',
+          'total_ves_binance', 'payment_method', 'payment_method_label',
+          'payment_reference', 'status', 'issued_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'invoice_number', 'control_number', 'order_id', 'order_code',
+          'partner_code', 'order_source', 'issuer_razon_social', 'issuer_rif',
+          'issuer_address', 'issuer_phone', 'customer_user_id', 'customer_name',
+          'customer_document', 'customer_phone', 'customer_address', 'items',
+          'taxable_base_usd', 'iva_percent', 'iva_amount_usd', 'exempt_amount_usd',
+          'shipping_cost_usd', 'igtf_percent', 'igtf_amount_usd', 'total_usd',
+          'bcv_rate', 'binance_rate', 'iva_amount_ves', 'total_ves_bcv',
+          'total_ves_binance', 'payment_method', 'payment_method_label',
+          'payment_reference', 'status', 'issued_at', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.invoice_number, 1, 40)
+        && isStr(data.control_number, 1, 40)
+        && isNullableStr(data.order_id, 128)
+        && isValidId(data.order_code)
+        && isStr(data.partner_code, 0, 80)
+        && isStr(data.order_source, 0, 80)
+        && isStr(data.issuer_razon_social, 1, 200)
+        && isStr(data.issuer_rif, 1, 40)
+        && isStr(data.issuer_address, 0, 400)
+        && isStr(data.issuer_phone, 0, 40)
+        && isNullableStr(data.customer_user_id, 128)
+        && isStr(data.customer_name, 1, 160)
+        && isStr(data.customer_document, 1, 40)
+        && isStr(data.customer_phone, 0, 40)
+        && isStr(data.customer_address, 0, 400)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && isNonNegNum(data.taxable_base_usd)
+        && isNonNegNum(data.iva_percent)
+        && isNonNegNum(data.iva_amount_usd)
+        && isNonNegNum(data.exempt_amount_usd)
+        && isNonNegNum(data.shipping_cost_usd)
+        && isNonNegNum(data.igtf_percent)
+        && isNonNegNum(data.igtf_amount_usd)
+        && isNonNegNum(data.total_usd)
+        && isNonNegNum(data.bcv_rate)
+        && isNonNegNum(data.binance_rate)
+        && isNonNegNum(data.iva_amount_ves)
+        && isNonNegNum(data.total_ves_bcv)
+        && isNonNegNum(data.total_ves_binance)
+        && isStr(data.payment_method, 0, 80)
+        && isStr(data.payment_method_label, 0, 120)
+        && isStr(data.payment_reference, 0, 120)
+        && data.status in ['Emitida', 'Pagada', 'Anulada']
+        && isStr(data.issued_at, 1, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll([
+          'id', 'transaction_ref', 'order_code', 'partner_code', 'order_source',
+          'customer_user_id', 'customer_name', 'customer_phone', 'items',
+          'subtotal', 'shipping_cost', 'total', 'completed_at', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'transaction_ref', 'order_code', 'partner_code', 'order_source',
+          'customer_user_id', 'customer_name', 'customer_phone', 'items',
+          'subtotal', 'shipping_cost', 'total', 'completed_at', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isStr(data.transaction_ref, 1, 64)
+        && isValidId(data.order_code)
+        && isStr(data.partner_code, 0, 80)
+        && isStr(data.order_source, 0, 80)
+        && isNullableStr(data.customer_user_id, 128)
+        && isStr(data.customer_name, 1, 160)
+        && isStr(data.customer_phone, 0, 40)
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 50
+        && data.items[0] is map
+        && isNonNegNum(data.subtotal)
+        && isNonNegNum(data.shipping_cost)
+        && isNonNegNum(data.total)
+        && isStr(data.completed_at, 1, 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCrmCustomer(data) {
+      return data.keys().hasAll([
+          'id', 'user_id', 'email', 'full_name', 'business_name', 'phone',
+          'address', 'city', 'document_type', 'document_number', 'segment',
+          'kyc_status', 'kyc_rejection_reason', 'kyc_id_front_path', 'kyc_selfie_path',
+          'kyc_submitted_at', 'kyc_verified_at', 'credit_limit', 'discount_percent',
+          'tags', 'internal_notes', 'created_at', 'updated_at', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'user_id', 'email', 'full_name', 'business_name', 'phone',
+          'address', 'city', 'document_type', 'document_number', 'segment',
+          'kyc_status', 'kyc_rejection_reason', 'kyc_id_front_path', 'kyc_selfie_path',
+          'kyc_submitted_at', 'kyc_verified_at', 'credit_limit', 'discount_percent',
+          'tags', 'internal_notes', 'created_at', 'updated_at', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.user_id)
+        && isStr(data.email, 3, 200)
+        && isStr(data.full_name, 1, 160)
+        && isStr(data.business_name, 0, 160)
+        && isStr(data.phone, 0, 40)
+        && isStr(data.address, 0, 400)
+        && isStr(data.city, 0, 100)
+        && data.document_type in ['V', 'E', 'J', 'Pasaporte']
+        && isStr(data.document_number, 0, 40)
+        && data.segment in ['Minorista', 'Mayorista', 'VIP']
+        && data.kyc_status in ['unsubmitted', 'pending', 'verified', 'rejected']
+        && isStr(data.kyc_rejection_reason, 0, 300)
+        && isStr(data.kyc_id_front_path, 0, 350000)
+        && isStr(data.kyc_selfie_path, 0, 350000)
+        && isNullableStr(data.kyc_submitted_at, 64)
+        && isNullableStr(data.kyc_verified_at, 64)
+        && isNonNegNum(data.credit_limit)
+        && isNonNegNum(data.discount_percent) && data.discount_percent <= 60
+        && data.tags is list
+        && data.tags.size() <= 20
+        && (data.tags.size() == 0 || isStr(data.tags[0], 1, 60))
+        && isStr(data.internal_notes, 0, 1000)
+        && isStr(data.created_at, 1, 64)
+        && isStr(data.updated_at, 1, 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Match Blocks
+    // -------------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUser(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'customer'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidUser(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['full_name', 'email', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isAdmin()
+        && isValidAdminDoc(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if isValidId(uid) && isAdmin();
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().id == categoryId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'slug', 'icon', 'sort_order', 'active', 'updatedAt']);
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId)
+        && isAdmin()
+        && isValidProduct(incoming())
+        && incoming().id == productId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().created_at == existing().created_at
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'slug', 'description', 'category_slug', 'price', 'sale_price',
+            'stock', 'images', 'variants', 'featured', 'best_seller', 'flash_deal',
+            'active', 'sales_count', 'updated_at', 'updatedAt'
+          ])) ||
+          (isVerifiedUser()
+            && incoming().stock <= existing().stock
+            && incoming().sales_count >= existing().sales_count
+            && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'sales_count', 'updated_at', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId);
+      allow list: if true;
+      allow create: if isValidId(bannerId)
+        && isAdmin()
+        && isValidBanner(incoming())
+        && incoming().id == bannerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bannerId)
+        && isAdmin()
+        && isValidBanner(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'cta_text', 'cta_link', 'image_url', 'sort_order', 'active', 'updatedAt']);
+      allow delete: if isValidId(bannerId) && isAdmin();
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if true;
+      allow create: if isValidId(reviewId)
+        && isAdmin()
+        && isValidReview(incoming())
+        && incoming().id == reviewId
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isAdmin()
+        && isValidReview(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['author_name', 'city', 'rating', 'comment', 'featured']);
+      allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId);
+      allow list: if true;
+      allow create: if isValidId(settingId)
+        && isAdmin()
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isAdmin()
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'store_name', 'tagline', 'logo_url', 'whatsapp_number', 'partner_code',
+          'currency_symbol', 'shipping_cost', 'free_shipping_enabled', 'free_shipping_threshold',
+          'primary_color', 'secondary_color', 'background_color', 'store_address',
+          'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
+          'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
+          'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
+          'payment_methods', 'turnstile_enabled', 'turnstile_site_key', 'turnstile_verify_url',
+          'turnstile_theme', 'updatedAt'
+        ]);
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (isAdmin() || (isVerifiedUser() && existing().customer_user_id == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.customer_user_id == request.auth.uid);
+      allow create: if isValidId(orderId)
+        && isVerifiedUser()
+        && isValidOrder(incoming())
+        && incoming().id == orderId
+        && incoming().customer_user_id == request.auth.uid
+        && incoming().status == 'Recibido'
+        && incoming().internal_notes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderId)
+        && isAdmin()
+        && isValidOrder(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'internal_notes', 'updated_at', 'updatedAt']);
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    match /order_tracking/{orderCode} {
+      allow get: if isValidId(orderCode);
+      allow list: if isAdmin();
+      allow create: if isValidId(orderCode)
+        && isVerifiedUser()
+        && isValidOrderTracking(incoming())
+        && incoming().order_code == orderCode
+        && incoming().status == 'Recibido'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orderCode)
+        && isAdmin()
+        && isValidOrderTracking(incoming())
+        && incoming().order_code == existing().order_code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updated_at', 'updatedAt']);
+      allow delete: if isValidId(orderCode) && isAdmin();
+    }
+
+    match /invoices/{invoiceId} {
+      allow get: if isValidId(invoiceId) && (isAdmin() || (isVerifiedUser() && existing().customer_user_id == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.customer_user_id == request.auth.uid);
+      allow create: if isValidId(invoiceId)
+        && isVerifiedUser()
+        && isValidInvoice(incoming())
+        && incoming().id == invoiceId
+        && incoming().customer_user_id == request.auth.uid
+        && incoming().status == 'Emitida'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(invoiceId)
+        && isAdmin()
+        && isValidInvoice(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(invoiceId) && isAdmin();
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && (isAdmin() || (isVerifiedUser() && existing().customer_user_id == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.customer_user_id == request.auth.uid);
+      allow create: if isValidId(transactionId)
+        && isAdmin()
+        && isValidTransaction(incoming())
+        && incoming().id == transactionId
+        && incoming().createdAt == request.time;
+      allow update, delete: if isValidId(transactionId) && isAdmin();
+    }
+
+    match /crm_customers/{crmId} {
+      allow get: if isValidId(crmId) && (isAdmin() || (isVerifiedUser() && existing().user_id == request.auth.uid));
+      allow list: if isAdmin() || (isVerifiedUser() && resource.data.user_id == request.auth.uid);
+      allow create: if isValidId(crmId)
+        && isVerifiedUser()
+        && isValidCrmCustomer(incoming())
+        && incoming().id == crmId
+        && incoming().user_id == request.auth.uid
+        && incoming().segment == 'Minorista'
+        && incoming().credit_limit == 0
+        && incoming().discount_percent == 0
+        && incoming().kyc_rejection_reason == ''
+        && incoming().kyc_verified_at == null
+        && incoming().kyc_status in ['unsubmitted', 'pending']
+        && incoming().tags.size() == 0
+        && incoming().internal_notes == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(crmId)
+        && isVerifiedUser()
+        && isValidCrmCustomer(incoming())
+        && incoming().id == existing().id
+        && incoming().user_id == existing().user_id
+        && incoming().createdAt == existing().createdAt
+        && incoming().created_at == existing().created_at
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'segment', 'credit_limit', 'discount_percent', 'tags', 'internal_notes',
+            'kyc_status', 'kyc_rejection_reason', 'kyc_verified_at', 'updated_at', 'updatedAt'
+          ])) ||
+          (
+            existing().user_id == request.auth.uid
+            && existing().kyc_status != 'verified'
+            && incoming().segment == existing().segment
+            && incoming().credit_limit == existing().credit_limit
+            && incoming().discount_percent == existing().discount_percent
+            && incoming().tags == existing().tags
+            && incoming().internal_notes == existing().internal_notes
+            && incoming().kyc_rejection_reason == existing().kyc_rejection_reason
+            && incoming().kyc_verified_at == existing().kyc_verified_at
+            && incoming().kyc_status in ['unsubmitted', 'pending']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'full_name', 'business_name', 'phone', 'address', 'city',
+              'document_type', 'document_number', 'kyc_id_front_path', 'kyc_selfie_path',
+              'kyc_status', 'kyc_submitted_at', 'updated_at', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(crmId) && isAdmin();
+    }
+  }
+}

@@ -1,5 +1,3 @@
-import { supabase } from '../lib/supabase';
-
 export interface CompressedImageResult {
   blob: Blob;
   dataUrl: string;
@@ -9,15 +7,16 @@ export interface CompressedImageResult {
   compressedBytes: number;
 }
 
+const MAX_DATA_URL_BYTES = 280000;
+
 /**
- * Comprime cualquier imagen en el navegador a formato WebP (máx. 800 px de ancho o alto)
- * antes de subirla a Supabase Storage o guardarla localmente.
+ * Comprime cualquier imagen en el navegador a formato WebP optimizado
+ * para mantenerse liviana en caché offline y documentos en la nube.
  */
 export async function compressImageToWebP(
   file: File,
-  maxDimension = 720,
-  quality = 0.78,
-  includeDataUrl = true
+  maxDimension = 640,
+  quality = 0.76
 ): Promise<CompressedImageResult> {
   if (!file.type.startsWith('image/')) {
     throw new Error('El archivo seleccionado no es una imagen válida.');
@@ -54,6 +53,20 @@ export async function compressImageToWebP(
         quality
       );
     });
+
+    // Re-compress slightly if output exceeds Firestore-safe per-image budget
+    if (blob.size > 180000 && quality > 0.55) {
+      blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(
+          (b) => {
+            if (b) resolve(b);
+            else reject(new Error('No se pudo optimizar la imagen WebP.'));
+          },
+          'image/webp',
+          0.55
+        );
+      });
+    }
   } finally {
     try {
       bitmap.close();
@@ -64,14 +77,16 @@ export async function compressImageToWebP(
     canvas.height = 0;
   }
 
-  const dataUrl = includeDataUrl
-    ? await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Error leyendo imagen WebP.'));
-        reader.readAsDataURL(blob);
-      })
-    : '';
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Error leyendo imagen WebP.'));
+    reader.readAsDataURL(blob);
+  });
+
+  if (dataUrl.length > MAX_DATA_URL_BYTES) {
+    throw new Error('La imagen es demasiado pesada incluso comprimida. Usa una foto más ligera.');
+  }
 
   return {
     blob,
@@ -84,57 +99,18 @@ export async function compressImageToWebP(
 }
 
 /**
- * Comprime a WebP (máx. 720px) y sube al bucket indicado de Supabase Storage,
- * o devuelve el dataUrl WebP optimizado si se ejecuta en modo vista previa local.
+ * Comprime a WebP optimizado (máx. 640px) listo para guardarse en catálogo offline y nube.
  */
 export async function uploadWebPImage(
   file: File,
-  bucket: 'product-images' | 'kyc-docs',
-  folderPrefix: string
+  _bucket: 'product-images' | 'kyc-docs',
+  _folderPrefix: string
 ): Promise<{ pathOrUrl: string; compressed: CompressedImageResult }> {
-  const compressed = await compressImageToWebP(file, 720, 0.78, !supabase);
-
-  if (!supabase) {
-    return { pathOrUrl: compressed.dataUrl, compressed };
-  }
-
-  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
-  const storagePath = folderPrefix ? `${folderPrefix}/${fileName}` : fileName;
-
-  const { error } = await supabase.storage
-    .from(bucket)
-    .upload(storagePath, compressed.blob, {
-      contentType: 'image/webp',
-      cacheControl: '31536000',
-      upsert: false,
-    });
-
-  if (error) {
-    throw new Error(`Error al subir imagen: ${error.message}`);
-  }
-
-  if (bucket === 'product-images') {
-    const { data } = supabase.storage.from(bucket).getPublicUrl(storagePath);
-    return { pathOrUrl: data.publicUrl, compressed };
-  }
-
-  // Para kyc-docs (bucket privado), guardamos la ruta interna y generamos signed URL bajo demanda
-  return { pathOrUrl: storagePath, compressed };
+  const compressed = await compressImageToWebP(file, 640, 0.76);
+  return { pathOrUrl: compressed.dataUrl, compressed };
 }
 
 export async function getSignedKycUrl(pathOrDataUrl: string): Promise<string> {
   if (!pathOrDataUrl) return '';
-  if (pathOrDataUrl.startsWith('data:') || pathOrDataUrl.startsWith('http') || pathOrDataUrl.startsWith('./')) {
-    return pathOrDataUrl;
-  }
-  if (!supabase) return pathOrDataUrl;
-
-  const { data, error } = await supabase.storage
-    .from('kyc-docs')
-    .createSignedUrl(pathOrDataUrl, 3600);
-
-  if (error || !data?.signedUrl) {
-    return '';
-  }
-  return data.signedUrl;
+  return pathOrDataUrl;
 }

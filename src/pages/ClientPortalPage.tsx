@@ -43,10 +43,7 @@ const KYC_LABELS: Record<KYCStatus, { label: string; desc: string; colorClass: s
 export const ClientPortalPage: React.FC = () => {
   const {
     authSession,
-    isSupabaseReady,
-    loginWithEmail,
-    registerCustomer,
-    loginDemoSession,
+    loginWithGoogle,
     logout,
     crmCustomers,
     orders,
@@ -57,10 +54,6 @@ export const ClientPortalPage: React.FC = () => {
     settings,
   } = useStore();
 
-  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [fullName, setFullName] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
 
@@ -105,18 +98,13 @@ export const ClientPortalPage: React.FC = () => {
     }
   }, [myCrm, authSession]);
 
-  const handleAuthSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGoogleSignIn = async () => {
     setAuthError('');
     setAuthBusy(true);
     try {
-      if (authMode === 'login') {
-        await loginWithEmail(email, password);
-      } else {
-        await registerCustomer(email, password, fullName);
-      }
+      await loginWithGoogle();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Error de autenticación.');
+      setAuthError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
     } finally {
       setAuthBusy(false);
     }
@@ -172,118 +160,38 @@ export const ClientPortalPage: React.FC = () => {
   if (!authSession) {
     return (
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white border border-[#18181B]/10 rounded-xl p-7 sm:p-9 shadow-xs">
-          <p className="text-xs font-medium uppercase tracking-widest text-[#9A7B36]">
-            Portal de Clientes CRM & KYC
-          </p>
-          <h1 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
-            {authMode === 'login' ? 'Iniciar Sesión' : 'Crear Cuenta de Cliente'}
-          </h1>
-          <p className="text-sm text-[#18181B]/70 mt-2">
-            Regístrate para gestionar tus direcciones, verificar tu identidad (KYC) y acceder a
-            precios mayoristas personalizados.
-          </p>
-
-          <div className="mt-5 inline-flex p-1 bg-[#F3EDE2] rounded-lg w-full">
-            <button
-              type="button"
-              onClick={() => setAuthMode('login')}
-              className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                authMode === 'login' ? 'bg-white text-[#18181B] shadow-xs' : 'text-[#18181B]/70'
-              }`}
-            >
-              Ya tengo cuenta
-            </button>
-            <button
-              type="button"
-              onClick={() => setAuthMode('register')}
-              className={`flex-1 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                authMode === 'register'
-                  ? 'bg-white text-[#18181B] shadow-xs'
-                  : 'text-[#18181B]/70'
-              }`}
-            >
-              Registrarme en CRM
-            </button>
+        <div className="bg-white border border-[#18181B]/10 rounded-xl p-7 sm:p-9 shadow-xs space-y-5">
+          <div>
+            <p className="text-xs font-medium uppercase tracking-widest text-[#9A7B36]">
+              Portal de Clientes CRM & KYC
+            </p>
+            <h1 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
+              Mi Cuenta Yunzan
+            </h1>
+            <p className="text-sm text-[#18181B]/70 mt-2">
+              Accede con tu cuenta de Google para gestionar tus direcciones, verificar tu identidad
+              (KYC), ver tus facturas digitales y revisar tus pedidos.
+            </p>
           </div>
 
-          <form onSubmit={handleAuthSubmit} className="mt-6 space-y-4">
-            {authError && (
-              <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-[#B91C1C]">
-                {authError}
-              </div>
-            )}
-
-            {authMode === 'register' && (
-              <div>
-                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                  Nombre completo o Razón Social
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                Correo electrónico
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                Contraseña
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={authBusy}
-              className="w-full py-3 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] transition-colors cursor-pointer"
-            >
-              {authBusy
-                ? 'Procesando...'
-                : authMode === 'login'
-                ? 'Entrar a mi Panel'
-                : 'Registrar Cuenta CRM'}
-            </button>
-          </form>
-
-          {!isSupabaseReady && (
-            <div className="mt-6 pt-5 border-t border-[#18181B]/10 space-y-2.5">
-              <p className="text-xs text-[#18181B]/65">
-                Modo Vista Previa Local activo (sin claves Supabase en este entorno). Puedes probar
-                el portal personalizado de cliente inmediatamente:
-              </p>
-              <button
-                type="button"
-                onClick={() => loginDemoSession('customer')}
-                className="w-full py-2.5 px-4 rounded-md border border-[#C9A962] bg-[#FAF7F2] text-[#18181B] text-xs font-semibold hover:bg-[#F3EDE2] transition-colors cursor-pointer"
-              >
-                Entrar como Cliente Demo (Cuenta de Prueba)
-              </button>
+          {authError && (
+            <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-[#B91C1C]">
+              {authError}
             </div>
           )}
+
+          <button
+            type="button"
+            disabled={authBusy}
+            onClick={handleGoogleSignIn}
+            className="w-full py-3.5 px-4 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {authBusy ? 'Conectando...' : 'Continuar con Google'}
+          </button>
+
+          <p className="text-xs text-[#18181B]/60 text-center">
+            También puedes comprar directamente desde el carrito y confirmar por WhatsApp sin crear cuenta.
+          </p>
         </div>
       </div>
     );

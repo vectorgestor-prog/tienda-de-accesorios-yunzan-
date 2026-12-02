@@ -58,6 +58,7 @@ export interface Product {
   active: boolean;
   sales_count: number;
   created_at?: string;
+  updated_at?: string;
 }
 
 export interface Category {

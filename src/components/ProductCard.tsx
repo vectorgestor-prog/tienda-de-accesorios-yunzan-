@@ -27,7 +27,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
     const isOutOfStock = product.stock === 0;
 
     return (
-      <article className="group flex flex-col bg-white border border-[#18181B]/10 rounded-lg overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md [content-visibility:auto] [contain-intrinsic-size:360px]">
+      <article className="group flex flex-col bg-white border border-[#18181B]/10 rounded-lg overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
         {/* Image Canvas */}
         <div
           onClick={() => onSelectProduct(product)}
@@ -52,7 +52,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
             </div>
           )}
 
-          {/* Quick View subtle trigger on hover */}
+          {/* Quick View trigger (always reachable on touch screens, hover on desktop) */}
           <button
             type="button"
             onClick={(e) => {
@@ -60,7 +60,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               onSelectProduct(product);
             }}
             aria-label={`Ver detalles de ${product.name}`}
-            className="absolute top-3 right-3 p-2 rounded-md bg-white/90 text-[#18181B] opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity shadow-sm hover:bg-white cursor-pointer"
+            className="absolute top-3 right-3 p-2 rounded-md bg-white/90 text-[#18181B] opacity-90 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity shadow-sm hover:bg-white cursor-pointer"
           >
             <Eye className="w-4 h-4" />
           </button>

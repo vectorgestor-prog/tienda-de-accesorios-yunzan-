@@ -20,9 +20,12 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Trash2,
   Upload,
   Users,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { AdminCRMPanel } from '../components/AdminCRMPanel';
 import { useStore } from '../context/StoreContext';
@@ -70,10 +73,13 @@ const INVOICE_STATUSES: InvoiceStatus[] = ['Emitida', 'Pagada', 'Anulada'];
 export const AdminPage: React.FC = () => {
   const {
     authSession,
-    isSupabaseReady,
-    hasLocalAdminClaimed,
-    claimLocalAdmin,
-    loginWithEmail,
+    offlineModeEnabled,
+    effectiveOffline,
+    pendingSyncCount,
+    isSyncing,
+    toggleOfflineMode,
+    syncPendingChanges,
+    loginWithGoogle,
     logout,
     products,
     categories,
@@ -96,12 +102,12 @@ export const AdminPage: React.FC = () => {
     updateOrderStatus,
     updateInvoiceStatus,
     saveSettings,
-    seedDemoCatalogToSupabase,
+    seedDemoCatalog,
+    importProductsMerge,
+    refreshData,
   } = useStore();
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
 
@@ -129,7 +135,6 @@ export const AdminPage: React.FC = () => {
   const [deletingProductId, setDeletingProductId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [adminProdSearch, setAdminProdSearch] = useState('');
-  const [adminProdLimit, setAdminProdLimit] = useState(30);
 
   // Category & Banner Forms
   const [catForm, setCatForm] = useState<Omit<Category, 'id'> & { id?: string }>({
@@ -178,24 +183,18 @@ export const AdminPage: React.FC = () => {
     setCfgForm(settings);
   }, [settings]);
 
-  const isLocalSetupMode = !isSupabaseReady && !hasLocalAdminClaimed;
-
-  const handleAdminLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleGoogleAdminLogin = async () => {
     setLoginError('');
     setLoginBusy(true);
     try {
-      const session = isLocalSetupMode
-        ? await claimLocalAdmin(loginEmail, loginPassword)
-        : await loginWithEmail(loginEmail, loginPassword);
+      const session = await loginWithGoogle();
       if (session.role !== 'admin') {
-        await logout();
         setLoginError(
-          'Esta cuenta no tiene rol administrador. Verifica el campo role="admin" en la tabla profiles de Supabase.'
+          `La cuenta (${session.email}) ingresó como cliente y no tiene permisos de administrador.`
         );
       }
     } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'Error al iniciar sesión.');
+      setLoginError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
     } finally {
       setLoginBusy(false);
     }
@@ -219,62 +218,40 @@ export const AdminPage: React.FC = () => {
             </div>
           </div>
 
-          <form onSubmit={handleAdminLogin} className="space-y-4">
-            {loginError && (
-              <p className="p-3 rounded bg-red-50 border border-red-200 text-xs text-[#B91C1C]">
-                {loginError}
+          <p className="text-xs text-[#18181B]/70 leading-relaxed">
+            Inicia sesión con tu cuenta de Google autorizada para administrar el catálogo, pedidos,
+            facturas y clientes.
+          </p>
+
+          {loginError && (
+            <p className="p-3 rounded bg-red-50 border border-red-200 text-xs text-[#B91C1C]">
+              {loginError}
+            </p>
+          )}
+
+          {authSession && authSession.role !== 'admin' && (
+            <div className="p-3 rounded bg-amber-50 border border-amber-200 text-xs text-amber-950 space-y-2">
+              <p>
+                Sesión actual: <strong>{authSession.email}</strong> (sin acceso administrativo).
               </p>
-            )}
-
-            <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                Correo de administrador
-              </label>
-              <input
-                type="email"
-                required
-                placeholder="admin@tu-tienda.com"
-                value={loginEmail}
-                onChange={(e) => setLoginEmail(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md"
-              />
+              <button
+                type="button"
+                onClick={logout}
+                className="underline font-semibold text-[#18181B] cursor-pointer"
+              >
+                Cerrar sesión actual
+              </button>
             </div>
+          )}
 
-            <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                Contraseña
-              </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#18181B]/20 rounded-md"
-              />
-            </div>
-
-            {isLocalSetupMode && (
-              <p className="p-3 rounded bg-[#FAF7F2] border border-[#C9A962]/50 text-xs text-[#18181B]/80">
-                Configuración inicial de Vista Previa Local: define tu correo y contraseña de
-                administrador para este navegador (se almacena con hash SHA-256).
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loginBusy}
-              className="w-full py-3 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] transition-colors cursor-pointer"
-            >
-              {loginBusy
-                ? 'Verificando...'
-                : isLocalSetupMode
-                ? 'Activar Administrador y Entrar'
-                : isSupabaseReady
-                ? 'Ingresar con Supabase Auth'
-                : 'Ingresar al Panel Admin'}
-            </button>
-          </form>
+          <button
+            type="button"
+            disabled={loginBusy}
+            onClick={handleGoogleAdminLogin}
+            className="w-full py-3 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] disabled:opacity-50 transition-colors cursor-pointer"
+          >
+            {loginBusy ? 'Verificando...' : 'Ingresar con Google'}
+          </button>
         </div>
       </div>
     );
@@ -406,16 +383,19 @@ export const AdminPage: React.FC = () => {
   };
 
   const startEditProduct = (p: Product) => {
+    setProdMsg('');
+    setProdError('');
+    setConfirmDeleteId(null);
     setEditingProductId(p.id);
     setProdForm({
       name: p.name,
       slug: p.slug,
       description: p.description,
-      category_slug: p.category_slug,
+      category_slug: p.category_slug || categories[0]?.slug || 'pelucas-naturales',
       price: p.price,
       sale_price: p.sale_price ?? '',
       stock: p.stock,
-      images: p.images,
+      images: [...p.images],
       colorsText: p.variants.colors.join(', '),
       sizesText: p.variants.sizes.join(', '),
       featured: p.featured,
@@ -616,17 +596,46 @@ export const AdminPage: React.FC = () => {
           </h1>
         </div>
 
-        <div className="flex items-center gap-3">
-          {isSupabaseReady && (
-            <button
-              type="button"
-              onClick={seedDemoCatalogToSupabase}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#C9A962] text-xs font-medium text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
-            >
-              <Database className="w-3.5 h-3.5 text-[#9A7B36]" />
-              Cargar 12 Productos Demo
-            </button>
-          )}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void toggleOfflineMode()}
+            aria-pressed={offlineModeEnabled}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border text-xs font-medium cursor-pointer transition-colors ${
+              offlineModeEnabled
+                ? 'border-[#C9A962] bg-[#18181B] text-[#C9A962]'
+                : 'border-[#18181B]/20 text-[#18181B] hover:bg-[#F3EDE2]'
+            }`}
+          >
+            {effectiveOffline ? (
+              <WifiOff className="w-3.5 h-3.5" />
+            ) : (
+              <Wifi className="w-3.5 h-3.5 text-[#9A7B36]" />
+            )}
+            <span>{offlineModeEnabled ? 'Modo Offline: Activo' : 'Modo Offline'}</span>
+          </button>
+
+          <button
+            type="button"
+            disabled={isSyncing}
+            onClick={() => void syncPendingChanges().then(() => refreshData())}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#18181B]/20 text-xs font-medium text-[#18181B] hover:bg-[#F3EDE2] disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-[#9A7B36] ${isSyncing ? 'animate-spin' : ''}`} />
+            <span>
+              {pendingSyncCount > 0 ? `Sincronizar (${pendingSyncCount})` : 'Sincronizar'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void seedDemoCatalog()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md border border-[#C9A962] text-xs font-medium text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
+          >
+            <Database className="w-3.5 h-3.5 text-[#9A7B36]" />
+            Cargar 12 Productos Demo
+          </button>
+
           <button
             type="button"
             onClick={logout}
@@ -900,7 +909,11 @@ export const AdminPage: React.FC = () => {
                   multiple
                   accept="image/*"
                   className="hidden"
-                  onChange={(e) => handleUploadProductImages(e.target.files)}
+                  onChange={async (e) => {
+                    const files = e.target.files;
+                    await handleUploadProductImages(files);
+                    e.target.value = '';
+                  }}
                 />
                 <Upload className="w-4 h-4 text-[#9A7B36]" />
                 <span>Subir una o varias fotos (WebP automático)</span>
@@ -909,21 +922,44 @@ export const AdminPage: React.FC = () => {
               {prodForm.images.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   {prodForm.images.map((img, i) => (
-                    <div key={i} className="relative w-14 h-14 rounded overflow-hidden border">
+                    <div
+                      key={`${i}-${img.slice(0, 24)}`}
+                      className={`relative w-16 h-16 rounded overflow-hidden border-2 ${
+                        i === 0 ? 'border-[#C9A962]' : 'border-[#18181B]/15'
+                      }`}
+                    >
                       <img
                         src={sanitizeUrl(img)}
                         alt=""
                         className="w-full h-full object-cover"
                       />
+                      {i > 0 && (
+                        <button
+                          type="button"
+                          title="Usar como portada"
+                          aria-label="Usar como foto principal"
+                          onClick={() =>
+                            setProdForm((prev) => {
+                              const next = [...prev.images];
+                              const [chosen] = next.splice(i, 1);
+                              return { ...prev, images: [chosen, ...next] };
+                            })
+                          }
+                          className="absolute bottom-0 left-0 bg-black/75 text-[#C9A962] text-[10px] p-1 cursor-pointer"
+                        >
+                          <Star className="w-2.5 h-2.5 fill-[#C9A962]" />
+                        </button>
+                      )}
                       <button
                         type="button"
+                        aria-label="Eliminar imagen"
                         onClick={() =>
                           setProdForm((prev) => ({
                             ...prev,
                             images: prev.images.filter((_, idx) => idx !== i),
                           }))
                         }
-                        className="absolute top-0 right-0 bg-black/70 text-white text-[10px] px-1 cursor-pointer"
+                        className="absolute top-0 right-0 bg-black/75 text-white text-[10px] px-1.5 py-0.5 cursor-pointer"
                       >
                         ×
                       </button>
@@ -1007,27 +1043,82 @@ export const AdminPage: React.FC = () => {
                     `${p.name} ${p.slug} ${p.category_slug}`.toLowerCase().includes(q)
                   )
                 : products;
-              const visibleAdminProducts = matching.slice(0, adminProdLimit);
               return (
                 <>
-                  <div className="p-4 border-b border-[#18181B]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FAF7F2]">
-                    <input
-                      type="search"
-                      value={adminProdSearch}
-                      onChange={(e) => {
-                        setAdminProdSearch(e.target.value);
-                        setAdminProdLimit(30);
-                      }}
-                      placeholder="Buscar en inventario por nombre o categoría..."
-                      className="flex-1 px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
-                    />
-                    <span className="text-xs text-[#18181B]/65 tabular-nums whitespace-nowrap">
-                      {visibleAdminProducts.length} de {matching.length} productos
-                    </span>
+                  <div className="p-4 border-b border-[#18181B]/10 flex flex-col gap-3 bg-[#FAF7F2]">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <input
+                        type="search"
+                        value={adminProdSearch}
+                        onChange={(e) => setAdminProdSearch(e.target.value)}
+                        placeholder="Buscar en inventario por nombre o categoría..."
+                        className="flex-1 px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
+                      />
+                      <span className="text-xs text-[#18181B]/65 tabular-nums whitespace-nowrap">
+                        {matching.length} {matching.length === 1 ? 'producto' : 'productos'} en lista
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const blob = new Blob([JSON.stringify(products, null, 2)], {
+                            type: 'application/json;charset=utf-8;',
+                          });
+                          const url = URL.createObjectURL(blob);
+                          const link = document.createElement('a');
+                          link.href = url;
+                          link.download = `yunzan-catalogo-${new Date().toISOString().slice(0, 10)}.json`;
+                          document.body.appendChild(link);
+                          link.click();
+                          link.remove();
+                          URL.revokeObjectURL(url);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#18181B]/20 bg-white text-[11px] font-medium text-[#18181B] hover:border-[#C9A962] cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5 text-[#9A7B36]" />
+                        Exportar Catálogo (JSON)
+                      </button>
+
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-[#18181B]/20 bg-white text-[11px] font-medium text-[#18181B] hover:border-[#C9A962] cursor-pointer">
+                        <Upload className="w-3.5 h-3.5 text-[#9A7B36]" />
+                        <span>Importar y Fusionar (sin borrar)</span>
+                        <input
+                          type="file"
+                          accept="application/json,.json"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            setProdError('');
+                            setProdMsg('');
+                            try {
+                              const text = await file.text();
+                              const parsed = JSON.parse(text);
+                              if (!Array.isArray(parsed)) {
+                                throw new Error('El archivo debe contener una lista JSON de productos.');
+                              }
+                              const res = await importProductsMerge(parsed);
+                              setProdMsg(
+                                `Importación completada: ${res.added} agregado(s), ${res.skipped} omitido(s) por ya existir. Tus productos previos se conservaron.`
+                              );
+                            } catch (err) {
+                              setProdError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'No se pudo importar el archivo JSON.'
+                              );
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
                   </div>
 
                   <div className="divide-y divide-[#18181B]/10">
-                    {visibleAdminProducts.map((p) => (
+                    {matching.map((p) => (
                       <div key={p.id} className="p-4 flex items-center justify-between gap-4">
                         <div className="flex items-center gap-3 min-w-0">
                           {p.images[0] && (
@@ -1091,19 +1182,6 @@ export const AdminPage: React.FC = () => {
                       </div>
                     ))}
                   </div>
-
-                  {visibleAdminProducts.length < matching.length && (
-                    <div className="p-4 border-t border-[#18181B]/10 text-center bg-[#FAF7F2]">
-                      <button
-                        type="button"
-                        onClick={() => setAdminProdLimit((prev) => prev + 30)}
-                        className="px-4 py-2 rounded-md border border-[#18181B]/20 bg-white text-xs font-semibold text-[#18181B] hover:border-[#C9A962] cursor-pointer"
-                      >
-                        Mostrar más productos ({matching.length - visibleAdminProducts.length}{' '}
-                        restantes)
-                      </button>
-                    </div>
-                  )}
                 </>
               );
             })()}

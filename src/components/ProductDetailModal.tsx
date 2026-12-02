@@ -57,7 +57,7 @@ export const ProductDetailModal: React.FC = () => {
       onClick={() => setSelectedProduct(null)}
     >
       <div
-        className="relative w-full max-w-4xl bg-[#FAF7F2] rounded-xl shadow-2xl border border-[#18181B]/10 overflow-hidden my-auto max-h-[92vh] overflow-y-auto"
+        className="relative w-full max-w-4xl bg-[#FAF7F2] rounded-xl shadow-2xl border border-[#18181B]/10 overflow-hidden my-auto max-h-[90dvh] overflow-y-auto pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
         <button

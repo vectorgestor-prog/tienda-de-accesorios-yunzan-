@@ -1,12 +1,12 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { MessageCircle, ShieldCheck, Truck } from 'lucide-react';
+import { MessageCircle, ShieldCheck, Truck, Wifi, WifiOff } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { normalizeWhatsappNumber, sanitizeUrl } from '../utils/formatters';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const Footer: React.FC = () => {
-  const { settings } = useStore();
+  const { settings, offlineModeEnabled, effectiveOffline, toggleOfflineMode } = useStore();
   const waNumber = normalizeWhatsappNumber(settings.whatsapp_number);
   const logoSrc = sanitizeUrl(settings.logo_url);
 
@@ -69,10 +69,29 @@ export const Footer: React.FC = () => {
           <p className="text-xs text-[#FAF7F2]/65 max-w-md leading-relaxed">
             {settings.store_address}
           </p>
-          <div className="pt-1 space-y-1.5">
-            <PWAInstallButton variant="footer" />
+          <div className="pt-1 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <PWAInstallButton variant="footer" />
+              <button
+                type="button"
+                onClick={() => void toggleOfflineMode()}
+                aria-pressed={offlineModeEnabled}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  offlineModeEnabled
+                    ? 'border-[#C9A962] bg-[#C9A962] text-[#18181B]'
+                    : 'border-[#FAF7F2]/25 text-[#FAF7F2] hover:border-[#C9A962]'
+                }`}
+              >
+                {effectiveOffline ? (
+                  <WifiOff className="w-3.5 h-3.5" />
+                ) : (
+                  <Wifi className="w-3.5 h-3.5 text-[#C9A962]" />
+                )}
+                <span>{offlineModeEnabled ? 'Modo Offline: Activo' : 'Activar Modo Offline'}</span>
+              </button>
+            </div>
             <p className="text-[11px] text-[#FAF7F2]/55">
-              Disponible para instalar en Android, iPhone, iPad, Mac y PC.
+              Disponible para instalar en Android, iPhone, iPad, Mac y PC con catálogo offline.
             </p>
           </div>
         </div>
