@@ -22,10 +22,10 @@ jobs:
       - name: Checkout del repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js 20
+      - name: Configurar Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Configurar GitHub Pages
@@ -34,10 +34,11 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      - name: Verificar tipos TypeScript
+        run: npm run lint
+
       - name: Compilar aplicación estática (Vite + PWA)
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_TURNSTILE_SITE_KEY: ${{ secrets.VITE_TURNSTILE_SITE_KEY }}
           VITE_TURNSTILE_VERIFY_URL: ${{ secrets.VITE_TURNSTILE_VERIFY_URL }}
