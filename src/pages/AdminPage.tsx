@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useMapsLibrary } from '@vis.gl/react-google-maps';
 import {
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
   Database,
   Download,
@@ -15,6 +16,7 @@ import {
   LogOut,
   MapPin,
   MessageCircle,
+  MousePointerClick,
   Package,
   Plus,
   Receipt,
@@ -30,9 +32,14 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
+import { AdminCEODashboard } from '../components/AdminCEODashboard';
 import { AdminCRMPanel } from '../components/AdminCRMPanel';
 import { StoreLocationPreviewMap } from '../components/StoreLocationMap';
 import { useStore } from '../context/StoreContext';
+import {
+  getPendingAnalyticsAsBatches,
+  subscribeLocalAnalytics,
+} from '../lib/analyticsTracker';
 import {
   Banner,
   Category,
@@ -68,6 +75,7 @@ import {
 
 type AdminTab =
   | 'dashboard'
+  | 'ceo'
   | 'productos'
   | 'catalogos'
   | 'pedidos'
@@ -106,6 +114,8 @@ export const AdminPage: React.FC = () => {
     setSelectedInvoice,
     transactions,
     crmCustomers,
+    analyticsEvents,
+    flushPendingAnalytics,
     settings,
     rates,
     ratesLoading,
@@ -125,6 +135,7 @@ export const AdminPage: React.FC = () => {
   } = useStore();
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
+  const [localClickTick, setLocalClickTick] = useState(0);
   const [loginError, setLoginError] = useState('');
   const [loginBusy, setLoginBusy] = useState(false);
 
@@ -219,6 +230,10 @@ export const AdminPage: React.FC = () => {
     setCfgForm(settings);
   }, [settings]);
 
+  useEffect(() => {
+    return subscribeLocalAnalytics(() => setLocalClickTick((v) => v + 1));
+  }, []);
+
   const handleGoogleAdminLogin = async () => {
     setLoginError('');
     setLoginBusy(true);
@@ -301,6 +316,13 @@ export const AdminPage: React.FC = () => {
   const ordersToday = orders.filter((o) => o.created_at.slice(0, 10) === todayStr).length;
   const lowStockProducts = products.filter((p) => p.stock <= 5);
   const pendingKycCount = crmCustomers.filter((c) => c.kyc_status === 'pending').length;
+  void localClickTick;
+  const dashboardWebClicks =
+    analyticsEvents.reduce((sum, b) => sum + (b.total_clicks || 0), 0) +
+    getPendingAnalyticsAsBatches().reduce((sum, b) => sum + (b.total_clicks || 0), 0);
+  const topDashboardProduct = [...products].sort(
+    (a, b) => (b.sales_count || 0) - (a.sales_count || 0)
+  )[0];
 
   const handleUploadProductImages = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -756,6 +778,7 @@ export const AdminPage: React.FC = () => {
         {(
           [
             { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+            { id: 'ceo', label: 'Panel CEO', icon: <BarChart3 className="w-4 h-4" /> },
             { id: 'productos', label: 'Productos', icon: <Package className="w-4 h-4" /> },
             {
               id: 'catalogos',
@@ -779,6 +802,7 @@ export const AdminPage: React.FC = () => {
             onClick={() => {
               setTab(item.id);
               if (item.id === 'config') setCfgForm(settings);
+              if (item.id === 'ceo') void flushPendingAnalytics();
             }}
             className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
               tab === item.id
@@ -795,7 +819,7 @@ export const AdminPage: React.FC = () => {
       {/* TAB 1: DASHBOARD */}
       {tab === 'dashboard' && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="crystal-card rounded-xl p-5">
               <p className="text-xs text-white/65">Ventas Totales</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-white mt-1">
@@ -806,6 +830,15 @@ export const AdminPage: React.FC = () => {
               <p className="text-xs text-white/65">Pedidos del Día</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-white mt-1">
                 {ordersToday}
+              </p>
+            </div>
+            <div className="crystal-card rounded-xl p-5">
+              <p className="text-xs text-white/65 flex items-center gap-1.5">
+                <MousePointerClick className="w-3.5 h-3.5 text-[#F3D37A]" />
+                <span>Clics en la Web</span>
+              </p>
+              <p className="font-mono text-2xl font-bold tabular-nums text-[#F3D37A] mt-1">
+                {dashboardWebClicks.toLocaleString('es-VE')}
               </p>
             </div>
             <div className="crystal-card rounded-xl p-5">
@@ -820,6 +853,31 @@ export const AdminPage: React.FC = () => {
                 {pendingKycCount}
               </p>
             </div>
+          </div>
+
+          <div className="crystal-dark rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border border-[#D4AF37]/30">
+            <div className="space-y-1">
+              <p className="text-xs uppercase tracking-widest font-semibold text-[#F3D37A] flex items-center gap-1.5">
+                <BarChart3 className="w-4 h-4" />
+                <span>Panel Gráfico CEO Disponible</span>
+              </p>
+              <p className="text-sm text-white">
+                {topDashboardProduct && (topDashboardProduct.sales_count || 0) > 0
+                  ? `Producto líder en ventas: ${topDashboardProduct.name} (${topDashboardProduct.sales_count} uds.) · ${dashboardWebClicks.toLocaleString('es-VE')} clics totales registrados en la web.`
+                  : `${dashboardWebClicks.toLocaleString('es-VE')} clics registrados en la web. Revisa gráficas de popularidad, zonas de clic y productos más vendidos.`}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setTab('ceo');
+                void flushPendingAnalytics();
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg crystal-gold text-xs font-semibold cursor-pointer whitespace-nowrap self-start sm:self-center"
+            >
+              <BarChart3 className="w-4 h-4" />
+              <span>Abrir Panel Gráfico CEO →</span>
+            </button>
           </div>
 
           <div className="crystal-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -883,6 +941,9 @@ export const AdminPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* TAB 1B: PANEL GRÁFICO CEO */}
+      {tab === 'ceo' && <AdminCEODashboard />}
 
       {/* TAB 2: PRODUCTOS CRUD */}
       {tab === 'productos' && (

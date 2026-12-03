@@ -48,7 +48,10 @@ export const Navbar: React.FC = () => {
         </Link>
 
         {/* Zone 2: Clean Single-Line Navigation Links */}
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-white/75">
+        <nav
+          data-analytics-action="navigation"
+          className="hidden md:flex items-center gap-7 text-sm font-medium text-white/75"
+        >
           {navLinks.map((link) => (
             <Link
               key={link.to}
@@ -72,6 +75,7 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={() => setCartOpen(true)}
+            data-analytics-action="cart"
             aria-label="Abrir carrito de compras"
             className="crystal-crimson inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >

@@ -25,4 +25,5 @@
 15. **CRM Multi-Document Flood**: Signed-in user creating `POST /crm_customers/crm-arbitrary-2` instead of canonical `crm-{uid}`.
 16. **Admin Empty-KYC Approval**: Admin attempting `PATCH /crm_customers/crm-{uid}` `{ kyc_status: "verified" }` on a profile without valid document number and both KYC photos.
 17. **Social Link Script-URI / Non-Admin Injection**: Non-admin or malformed admin write attempting `PATCH /settings/store` with `{ social_links: [{ id: "s1", platform: "instagram", label: "Hack", url: "javascript:alert(1)", active: true }] }`.
+18. **Analytics Event Flood / Read Leak**: Non-admin attempting `LIST /analytics_events` or signed-in user injecting `total_clicks: 999999` or another `user_id` on `POST /analytics_events/{eventId}`.
 

@@ -306,3 +306,35 @@ export interface UserSavedOptions {
   updatedAt?: string;
 }
 
+export type AnalyticsActionKey =
+  | 'product'
+  | 'cart'
+  | 'category'
+  | 'search'
+  | 'social'
+  | 'navigation'
+  | 'other';
+
+export type AnalyticsRouteKey = 'home' | 'cliente' | 'seguir' | 'other';
+
+export interface ProductClickStat {
+  product_id: string;
+  clicks: number;
+  detail_views: number;
+  cart_adds: number;
+  saves: number;
+}
+
+export interface AnalyticsEventBatch {
+  id: string;
+  user_id: string;
+  date: string;
+  hour: number;
+  total_clicks: number;
+  product_clicks: ProductClickStat[];
+  action_counts: Record<AnalyticsActionKey, number>;
+  route_clicks: Record<AnalyticsRouteKey, number>;
+  created_at?: string;
+}
+
+

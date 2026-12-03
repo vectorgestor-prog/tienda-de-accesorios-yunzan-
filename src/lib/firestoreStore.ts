@@ -22,6 +22,9 @@ import {
   SEED_REVIEWS,
 } from '../data/seedData';
 import {
+  AnalyticsActionKey,
+  AnalyticsEventBatch,
+  AnalyticsRouteKey,
   Banner,
   CRMCustomer,
   Category,
@@ -31,6 +34,7 @@ import {
   Order,
   OrderStatus,
   Product,
+  ProductClickStat,
   Review,
   StoreSettings,
 } from '../types';
@@ -1208,3 +1212,141 @@ export async function adminUpdateCrmCustomerInFirestore(
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+function normalizeAnalyticsEventDoc(
+  raw: Record<string, unknown>,
+  id: string
+): AnalyticsEventBatch {
+  const rawActions = (raw.action_counts && typeof raw.action_counts === 'object'
+    ? raw.action_counts
+    : {}) as Partial<Record<AnalyticsActionKey, unknown>>;
+  const rawRoutes = (raw.route_clicks && typeof raw.route_clicks === 'object'
+    ? raw.route_clicks
+    : {}) as Partial<Record<AnalyticsRouteKey, unknown>>;
+  const rawProducts = Array.isArray(raw.product_clicks) ? raw.product_clicks : [];
+
+  const product_clicks: ProductClickStat[] = rawProducts
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item) => ({
+      product_id: String(item.product_id || ''),
+      clicks: Math.max(0, Number(item.clicks) || 0),
+      detail_views: Math.max(0, Number(item.detail_views) || 0),
+      cart_adds: Math.max(0, Number(item.cart_adds) || 0),
+      saves: Math.max(0, Number(item.saves) || 0),
+    }))
+    .filter((item) => Boolean(item.product_id));
+
+  return {
+    id: String(raw.id || id),
+    user_id: String(raw.user_id || ''),
+    date: String(raw.date || '').slice(0, 10),
+    hour: Math.min(23, Math.max(0, Math.floor(Number(raw.hour) || 0))),
+    total_clicks: Math.max(0, Math.floor(Number(raw.total_clicks) || 0)),
+    product_clicks,
+    action_counts: {
+      product: Math.max(0, Number(rawActions.product) || 0),
+      cart: Math.max(0, Number(rawActions.cart) || 0),
+      category: Math.max(0, Number(rawActions.category) || 0),
+      search: Math.max(0, Number(rawActions.search) || 0),
+      social: Math.max(0, Number(rawActions.social) || 0),
+      navigation: Math.max(0, Number(rawActions.navigation) || 0),
+      other: Math.max(0, Number(rawActions.other) || 0),
+    },
+    route_clicks: {
+      home: Math.max(0, Number(rawRoutes.home) || 0),
+      cliente: Math.max(0, Number(rawRoutes.cliente) || 0),
+      seguir: Math.max(0, Number(rawRoutes.seguir) || 0),
+      other: Math.max(0, Number(rawRoutes.other) || 0),
+    },
+    created_at: toIsoString(raw.createdAt ?? raw.created_at),
+  };
+}
+
+export async function writeAnalyticsEventBatchToFirestore(
+  eventBatch: AnalyticsEventBatch
+): Promise<void> {
+  const safeId = sanitizeFirestoreDocId(eventBatch.id, 'evt');
+  const safeUserId = sanitizeFirestoreDocId(eventBatch.user_id, 'usr');
+  const path = `analytics_events/${safeId}`;
+
+  const safeProducts: ProductClickStat[] = (eventBatch.product_clicks || [])
+    .slice(0, 40)
+    .map((item) => ({
+      product_id: sanitizeFirestoreDocId(item.product_id, 'prod'),
+      clicks: Math.max(0, Math.floor(Number(item.clicks) || 0)),
+      detail_views: Math.max(0, Math.floor(Number(item.detail_views) || 0)),
+      cart_adds: Math.max(0, Math.floor(Number(item.cart_adds) || 0)),
+      saves: Math.max(0, Math.floor(Number(item.saves) || 0)),
+    }))
+    .filter((item) => Boolean(item.product_id));
+
+  const payload = {
+    id: safeId,
+    user_id: safeUserId,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(eventBatch.date)
+      ? eventBatch.date
+      : new Date().toISOString().slice(0, 10),
+    hour: Math.min(23, Math.max(0, Math.floor(Number(eventBatch.hour) || 0))),
+    total_clicks: Math.min(5000, Math.max(1, Math.floor(Number(eventBatch.total_clicks) || 1))),
+    product_clicks: safeProducts,
+    action_counts: {
+      product: Math.max(0, Math.floor(Number(eventBatch.action_counts?.product) || 0)),
+      cart: Math.max(0, Math.floor(Number(eventBatch.action_counts?.cart) || 0)),
+      category: Math.max(0, Math.floor(Number(eventBatch.action_counts?.category) || 0)),
+      search: Math.max(0, Math.floor(Number(eventBatch.action_counts?.search) || 0)),
+      social: Math.max(0, Math.floor(Number(eventBatch.action_counts?.social) || 0)),
+      navigation: Math.max(0, Math.floor(Number(eventBatch.action_counts?.navigation) || 0)),
+      other: Math.max(0, Math.floor(Number(eventBatch.action_counts?.other) || 0)),
+    },
+    route_clicks: {
+      home: Math.max(0, Math.floor(Number(eventBatch.route_clicks?.home) || 0)),
+      cliente: Math.max(0, Math.floor(Number(eventBatch.route_clicks?.cliente) || 0)),
+      seguir: Math.max(0, Math.floor(Number(eventBatch.route_clicks?.seguir) || 0)),
+      other: Math.max(0, Math.floor(Number(eventBatch.route_clicks?.other) || 0)),
+    },
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'analytics_events', safeId), payload);
+  } catch (error) {
+    if (isOfflineNetworkError(error)) throw error;
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function fetchAnalyticsEventsFromFirestore(): Promise<AnalyticsEventBatch[]> {
+  try {
+    const snap = await getDocs(collection(db, 'analytics_events'));
+    return snap.docs.map((d) =>
+      normalizeAnalyticsEventDoc(d.data() as Record<string, unknown>, d.id)
+    );
+  } catch (error) {
+    if (isOfflineNetworkError(error)) throw error;
+    handleFirestoreError(error, OperationType.LIST, 'analytics_events');
+  }
+}
+
+export function subscribeAnalyticsEventsFromFirestore(
+  onData: (events: AnalyticsEventBatch[]) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(db, 'analytics_events'),
+    (snap) => {
+      const list = snap.docs.map((d) =>
+        normalizeAnalyticsEventDoc(d.data() as Record<string, unknown>, d.id)
+      );
+      onData(list);
+    },
+    (error) => {
+      if (isOfflineNetworkError(error)) return;
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'analytics_events');
+      } catch (wrapped) {
+        onError?.(wrapped);
+      }
+    }
+  );
+}
+

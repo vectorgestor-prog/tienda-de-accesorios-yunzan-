@@ -273,6 +273,7 @@ export const HomePage: React.FC = () => {
       {/* 2. Category Bar with Icons & Counts */}
       <section
         aria-label="Categorías del catálogo"
+        data-analytics-action="category"
         className="bg-black/40 backdrop-blur-xl border-b border-white/15"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-2.5 overflow-x-auto snap-x">
@@ -350,7 +351,10 @@ export const HomePage: React.FC = () => {
           </div>
 
           {/* Collection Tabs */}
-          <div className="inline-flex items-center gap-1 p-1 bg-white/[0.07] backdrop-blur-xl border border-white/15 rounded-xl self-start overflow-x-auto max-w-full">
+          <div
+            data-analytics-action="search"
+            className="inline-flex items-center gap-1 p-1 bg-white/[0.07] backdrop-blur-xl border border-white/15 rounded-xl self-start overflow-x-auto max-w-full"
+          >
             {(
               [
                 { id: 'todos', label: 'Todos' },
@@ -627,7 +631,10 @@ export const HomePage: React.FC = () => {
 
       {/* 7. Community & Social Links (only when configured by Admin) */}
       {activeSocials.length > 0 && (
-        <section className="bg-black/30 backdrop-blur-xl border-t border-white/12 py-14">
+        <section
+          data-analytics-action="social"
+          className="bg-black/30 backdrop-blur-xl border-t border-white/12 py-14"
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>

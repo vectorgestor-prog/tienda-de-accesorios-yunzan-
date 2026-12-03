@@ -29,6 +29,7 @@ import {
   deleteBannerInFirestore,
   deleteCategoryInFirestore,
   deleteProductInFirestore,
+  fetchAnalyticsEventsFromFirestore,
   fetchOrderTrackingFromFirestore,
   fetchPrivateDataFromFirestore,
   fetchPublicCatalogFromFirestore,
@@ -38,13 +39,22 @@ import {
   saveCategoryInFirestore,
   saveProductInFirestore,
   saveSettingsInFirestore,
+  subscribeAnalyticsEventsFromFirestore,
   subscribePrivateDataFromFirestore,
   subscribePublicCatalogFromFirestore,
   updateInvoiceStatusInFirestore,
   updateOrderStatusInFirestore,
   upsertCrmCustomerInFirestore,
+  writeAnalyticsEventBatchToFirestore,
 } from '../lib/firestoreStore';
 import {
+  drainPendingAnalyticsBatches,
+  getPendingClickCount,
+  recordProductEngagement,
+  restorePendingAnalyticsBatches,
+} from '../lib/analyticsTracker';
+import {
+  AnalyticsEventBatch,
   AuthSession,
   Banner,
   CRMCustomer,
@@ -449,6 +459,8 @@ interface StoreContextValue {
   saveUserOptions: (next: Partial<UserSavedOptions> | UserSavedOptions) => void;
   resetUserOptions: () => void;
   toggleSavedProduct: (productId: string) => void;
+  analyticsEvents: AnalyticsEventBatch[];
+  flushPendingAnalytics: () => Promise<void>;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -508,8 +520,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     sanitizeSavedOptions(readStorage<Partial<UserSavedOptions>>(STORAGE_KEYS.SAVED_OPTIONS, {}))
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [analyticsEvents, setAnalyticsEvents] = useState<AnalyticsEventBatch[]>([]);
 
   const isLocalHydratedRef = useRef(false);
+  const analyticsFlushInFlightRef = useRef<Promise<void> | null>(null);
   const refreshInFlightRef = useRef<Promise<void> | null>(null);
   const syncInFlightRef = useRef<Promise<void> | null>(null);
   const lastRemoteSyncRef = useRef(0);
@@ -902,6 +916,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setInvoices(privateData.invoices);
           setTransactions(privateData.transactions);
           setCrmCustomers(mergeRemoteCrmWithOutbox(privateData.crmCustomers, outbox));
+          if (currentSession.role === 'admin') {
+            try {
+              const events = await fetchAnalyticsEventsFromFirestore();
+              setAnalyticsEvents(events);
+            } catch {
+              // Ignorar si está offline o sin permisos aún
+            }
+          }
         }
 
         const syncIso = new Date().toISOString();
@@ -1066,6 +1088,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setInvoices([]);
         setTransactions([]);
         setCrmCustomers([]);
+        setAnalyticsEvents([]);
         return;
       }
 
@@ -1187,11 +1210,74 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
     });
 
+    const unsubAnalytics =
+      authSession.role === 'admin'
+        ? subscribeAnalyticsEventsFromFirestore((events) => {
+            if (!cancelled) setAnalyticsEvents(events);
+          })
+        : undefined;
+
     return () => {
       cancelled = true;
       unsubscribe();
+      unsubAnalytics?.();
     };
   }, [effectiveOffline, authSession]);
+
+  const flushPendingAnalytics = useCallback(async () => {
+    if (!isOnlineRef.current || offlineModeRef.current) return;
+    const currentUser = auth.currentUser;
+    if (!currentUser || (!currentUser.emailVerified && authSessionRef.current?.role !== 'admin')) {
+      return;
+    }
+    if (analyticsFlushInFlightRef.current) {
+      return analyticsFlushInFlightRef.current;
+    }
+
+    const run = (async () => {
+      const { batches, rawSnapshot } = drainPendingAnalyticsBatches(currentUser.uid);
+      if (batches.length === 0) return;
+
+      for (let i = 0; i < batches.length; i++) {
+        try {
+          await writeAnalyticsEventBatchToFirestore(batches[i]);
+        } catch (err) {
+          restorePendingAnalyticsBatches(rawSnapshot);
+          if (!isOfflineNetworkError(err)) {
+            console.error('Error sincronizando clics web:', err);
+          }
+          return;
+        }
+      }
+    })().finally(() => {
+      analyticsFlushInFlightRef.current = null;
+    });
+
+    analyticsFlushInFlightRef.current = run;
+    return run;
+  }, []);
+
+  useEffect(() => {
+    if (effectiveOffline || !authSession) return;
+    if (getPendingClickCount() > 0) {
+      void flushPendingAnalytics();
+    }
+    const timerId = window.setInterval(() => {
+      if (getPendingClickCount() > 0) {
+        void flushPendingAnalytics();
+      }
+    }, 20_000);
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden' && getPendingClickCount() > 0) {
+        void flushPendingAnalytics();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.clearInterval(timerId);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  }, [effectiveOffline, authSession, flushPendingAnalytics]);
 
   useEffect(() => {
     const syncIfVisible = () => {
@@ -1309,6 +1395,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const resolvedColor = color || liveProduct.variants.colors[0] || '';
       const resolvedSize = size || liveProduct.variants.sizes[0] || '';
       const safeQty = Math.max(1, Math.min(liveProduct.stock, Math.floor(quantity) || 1));
+      recordProductEngagement(liveProduct.id, 'cart_add');
 
       setCart((prev) => {
         const existingIdx = prev.findIndex(
@@ -1664,6 +1751,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setInvoices([]);
     setTransactions([]);
     setCrmCustomers([]);
+    setAnalyticsEvents([]);
     try {
       localStorage.removeItem(STORAGE_KEYS.ORDERS);
       localStorage.removeItem(STORAGE_KEYS.INVOICES);
@@ -2653,10 +2741,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     void idbSet(STORAGE_KEYS.SAVED_OPTIONS, resetVal);
   }, []);
 
+  const handleSelectProduct = useCallback((product: Product | null) => {
+    if (product?.id) {
+      recordProductEngagement(product.id, 'detail_view');
+    }
+    setSelectedProduct(product);
+  }, []);
+
   const toggleSavedProduct = useCallback((productId: string) => {
     if (!productId) return;
     setSavedOptions((prev) => {
       const exists = prev.savedProductIds.includes(productId);
+      if (!exists) {
+        recordProductEngagement(productId, 'save');
+      }
       const nextIds = exists
         ? prev.savedProductIds.filter((id) => id !== productId)
         : [productId, ...prev.savedProductIds];
@@ -2697,7 +2795,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       cartOpen,
       setCartOpen,
       selectedProduct,
-      setSelectedProduct,
+      setSelectedProduct: handleSelectProduct,
       selectedInvoice,
       setSelectedInvoice,
       authSession,
@@ -2729,6 +2827,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       saveUserOptions,
       resetUserOptions,
       toggleSavedProduct,
+      analyticsEvents,
+      flushPendingAnalytics,
     }),
     [
       isLoading,
@@ -2754,6 +2854,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       cart,
       cartOpen,
       selectedProduct,
+      handleSelectProduct,
       selectedInvoice,
       authSession,
       addToCart,
@@ -2783,6 +2884,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       saveUserOptions,
       resetUserOptions,
       toggleSavedProduct,
+      analyticsEvents,
+      flushPendingAnalytics,
     ]
   );
 

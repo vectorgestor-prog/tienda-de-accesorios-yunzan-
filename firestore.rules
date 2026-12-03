@@ -480,6 +480,63 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidProductClickStat(item) {
+      return item is map
+        && item.keys().hasAll(['product_id', 'clicks', 'detail_views', 'cart_adds', 'saves'])
+        && item.keys().hasOnly(['product_id', 'clicks', 'detail_views', 'cart_adds', 'saves'])
+        && isValidId(item.product_id)
+        && isNonNegNum(item.clicks)
+        && isNonNegNum(item.detail_views)
+        && isNonNegNum(item.cart_adds)
+        && isNonNegNum(item.saves);
+    }
+
+    function isValidAnalyticsActionCounts(counts) {
+      return counts is map
+        && counts.keys().hasAll(['product', 'cart', 'category', 'search', 'social', 'navigation', 'other'])
+        && counts.keys().hasOnly(['product', 'cart', 'category', 'search', 'social', 'navigation', 'other'])
+        && isNonNegNum(counts.product)
+        && isNonNegNum(counts.cart)
+        && isNonNegNum(counts.category)
+        && isNonNegNum(counts.search)
+        && isNonNegNum(counts.social)
+        && isNonNegNum(counts.navigation)
+        && isNonNegNum(counts.other);
+    }
+
+    function isValidAnalyticsRouteCounts(routes) {
+      return routes is map
+        && routes.keys().hasAll(['home', 'cliente', 'seguir', 'other'])
+        && routes.keys().hasOnly(['home', 'cliente', 'seguir', 'other'])
+        && isNonNegNum(routes.home)
+        && isNonNegNum(routes.cliente)
+        && isNonNegNum(routes.seguir)
+        && isNonNegNum(routes.other);
+    }
+
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll([
+          'id', 'user_id', 'date', 'hour', 'total_clicks',
+          'product_clicks', 'action_counts', 'route_clicks', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'user_id', 'date', 'hour', 'total_clicks',
+          'product_clicks', 'action_counts', 'route_clicks', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.user_id)
+        && isStr(data.date, 10, 10)
+        && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (data.hour is int) && data.hour >= 0 && data.hour <= 23
+        && (data.total_clicks is int) && data.total_clicks >= 1 && data.total_clicks <= 5000
+        && data.product_clicks is list
+        && data.product_clicks.size() <= 40
+        && (data.product_clicks.size() == 0 || isValidProductClickStat(data.product_clicks[0]))
+        && isValidAnalyticsActionCounts(data.action_counts)
+        && isValidAnalyticsRouteCounts(data.route_clicks)
+        && data.createdAt is timestamp;
+    }
+
     // -------------------------------------------------------------------------
     // Collection Match Blocks
     // -------------------------------------------------------------------------
@@ -801,6 +858,19 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(crmId) && isAdmin();
+    }
+
+    match /analytics_events/{eventId} {
+      allow get: if isValidId(eventId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(eventId)
+        && (isVerifiedUser() || isAdmin())
+        && isValidAnalyticsEvent(incoming())
+        && incoming().id == eventId
+        && incoming().user_id == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(eventId) && isAdmin();
     }
   }
 }

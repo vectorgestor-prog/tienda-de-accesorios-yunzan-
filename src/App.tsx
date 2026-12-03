@@ -11,6 +11,7 @@ import { ProductDetailModal } from './components/ProductDetailModal';
 import { RatesBar } from './components/RatesBar';
 import { WhatsAppFab } from './components/WhatsAppFab';
 import { StoreProvider, useStore } from './context/StoreContext';
+import { recordGlobalWebClick } from './lib/analyticsTracker';
 import { HomePage } from './pages/HomePage';
 
 const AdminPage = lazy(() =>
@@ -59,6 +60,16 @@ export default function App() {
     const onQuotaExceeded = () => setMapsQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', onQuotaExceeded);
     return () => window.removeEventListener('gmp-quota-exceeded', onQuotaExceeded);
+  }, []);
+
+  useEffect(() => {
+    const handleGlobalClick = (e: MouseEvent) => {
+      recordGlobalWebClick(e.target);
+    };
+    document.addEventListener('click', handleGlobalClick, { capture: true, passive: true });
+    return () => {
+      document.removeEventListener('click', handleGlobalClick, { capture: true });
+    };
   }, []);
 
   return (

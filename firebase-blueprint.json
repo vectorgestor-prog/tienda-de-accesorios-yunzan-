@@ -377,6 +377,23 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AnalyticsEvent": {
+      "title": "AnalyticsEvent",
+      "description": "Lote inmutable de clics web y popularidad de productos sincronizado al panel CEO",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "user_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "hour": { "type": "number" },
+        "total_clicks": { "type": "number" },
+        "product_clicks": { "type": "array", "description": "Lista acotada de métricas de clics/vistas/carrito por producto" },
+        "action_counts": { "type": "object", "description": "Conteo de clics por tipo de interacción en la tienda" },
+        "route_clicks": { "type": "object", "description": "Conteo de clics por sección/ruta de la tienda" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "user_id", "date", "hour", "total_clicks", "product_clicks", "action_counts", "route_clicks", "createdAt"]
     }
   },
   "firestore": {
@@ -427,6 +444,10 @@
     "/crm_customers/{crmId}": {
       "schema": { "$ref": "#/entities/CRMCustomer" },
       "description": "Perfiles CRM y KYC privados de clientes"
+    },
+    "/analytics_events/{eventId}": {
+      "schema": { "$ref": "#/entities/AnalyticsEvent" },
+      "description": "Eventos agregados de clics web y popularidad de productos para el panel CEO"
     }
   }
 }

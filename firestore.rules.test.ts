@@ -144,4 +144,12 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedResult: 'PERMISSION_DENIED',
     payload: { social_links: [{ id: 'soc-1', platform: 'instagram', label: 'X', url: 'javascript:alert(1)', active: true }] },
   },
+  {
+    id: 18,
+    name: 'Analytics Event Non-Admin Read or Click Spoof',
+    collectionPath: 'analytics_events',
+    operation: 'list',
+    expectedResult: 'PERMISSION_DENIED',
+    payload: { total_clicks: 999999, user_id: 'other-uid' },
+  },
 ];

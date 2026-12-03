@@ -88,7 +88,10 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
     };
 
     return (
-      <article className="crystal-card group flex flex-col h-full rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5">
+      <article
+        data-analytics-product={product.id}
+        className="crystal-card group flex flex-col h-full rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5"
+      >
         {/* Image Canvas (4:3 Boutique Aspect Ratio + Secondary Reveal) */}
         <div
           onClick={() => onSelectProduct(product)}
@@ -234,6 +237,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               type="button"
               disabled={isOutOfStock}
               onClick={handleQuickAdd}
+              data-analytics-action="cart"
               className={`inline-flex items-center gap-1 rounded-lg text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 justAdded
                   ? 'crystal-gold text-black'
