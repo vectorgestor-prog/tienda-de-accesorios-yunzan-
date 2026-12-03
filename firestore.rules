@@ -66,12 +66,18 @@ service cloud.firestore {
         );
     }
 
+    function isTrimmedStr(val, minLen, maxLen) {
+      return val is string && val.size() <= maxLen && val.trim().size() >= minLen;
+    }
+
     function isCompleteKycSubmission(data) {
-      return isStr(data.full_name, 2, 160)
-        && isStr(data.phone, 6, 40)
-        && isStr(data.city, 2, 100)
-        && isStr(data.address, 5, 400)
-        && isStr(data.document_number, 5, 40)
+      return isTrimmedStr(data.full_name, 2, 160)
+        && isTrimmedStr(data.phone, 6, 40)
+        && isTrimmedStr(data.city, 2, 100)
+        && isTrimmedStr(data.address, 5, 400)
+        && data.document_type in ['V', 'E', 'J', 'Pasaporte']
+        && isTrimmedStr(data.document_number, 5, 40)
+        && data.document_number.trim().matches('^[A-Za-z0-9.\\-]{5,40}$')
         && isStr(data.kyc_id_front_path, 20, 350000)
         && isStr(data.kyc_selfie_path, 20, 350000)
         && data.kyc_submitted_at is string
@@ -724,6 +730,7 @@ service cloud.firestore {
             && (
               incoming().kyc_status != 'verified' ||
               (
+                (existing().kyc_status == 'verified' || isCompleteKycSubmission(incoming())) &&
                 incoming().kyc_rejection_reason == '' &&
                 incoming().kyc_verified_at is string &&
                 incoming().kyc_verified_at.size() >= 10

@@ -202,13 +202,32 @@ export const ClientPortalPage: React.FC = () => {
     }
   };
 
+  const handleClearKycImage = (field: 'kyc_id_front_path' | 'kyc_selfie_path') => {
+    if (isKycVerified || uploadingField !== null) return;
+    isDirtyRef.current = true;
+    setSavingMsg('');
+    setSavingError('');
+    setCompressionNote('');
+    setCrmForm((prev) => ({ ...prev, [field]: '' }));
+    if (field === 'kyc_id_front_path') setIdPreview('');
+    else setSelfiePreview('');
+  };
+
   const isKycVerified = myCrm?.kyc_status === 'verified';
+  const normalizedPhoneDigits = crmForm.phone.replace(/\D/g, '');
+  const normalizedDocNumber = crmForm.document_number.replace(/\s+/g, '').trim();
   const kycReadinessChecks = [
     { label: 'Nombre completo', ok: crmForm.full_name.trim().length >= 2 },
-    { label: 'Teléfono / WhatsApp', ok: crmForm.phone.trim().length >= 6 },
+    {
+      label: 'Teléfono / WhatsApp',
+      ok: crmForm.phone.trim().length >= 6 && normalizedPhoneDigits.length >= 7,
+    },
     { label: 'Ciudad', ok: crmForm.city.trim().length >= 2 },
     { label: 'Dirección de entrega', ok: crmForm.address.trim().length >= 5 },
-    { label: 'Documento (mín. 5 caract.)', ok: crmForm.document_number.trim().length >= 5 },
+    {
+      label: 'Documento (5-40 caract., sin espacios)',
+      ok: /^[A-Za-z0-9.\-]{5,40}$/.test(normalizedDocNumber),
+    },
     { label: 'Foto documento frontal', ok: crmForm.kyc_id_front_path.trim().length >= 20 },
     { label: 'Selfie o comprobante', ok: crmForm.kyc_selfie_path.trim().length >= 20 },
   ];
@@ -294,20 +313,22 @@ export const ClientPortalPage: React.FC = () => {
 
   const kycStatus: KYCStatus = myCrm?.kyc_status || 'unsubmitted';
   const kycInfo = KYC_LABELS[kycStatus];
+  const safeMyPhone = myCrm?.phone?.trim() || '';
+  const hasMatchablePhone = safeMyPhone.length >= 6;
   const myOrders = orders.filter(
     (o) =>
       o.customer_user_id === authSession.userId ||
-      (myCrm && myCrm.phone && o.customer_phone === myCrm.phone)
+      (hasMatchablePhone && o.customer_phone === safeMyPhone)
   );
   const myInvoices = invoices.filter(
     (inv) =>
       inv.customer_user_id === authSession.userId ||
-      (myCrm && myCrm.phone && inv.customer_phone === myCrm.phone)
+      (hasMatchablePhone && inv.customer_phone === safeMyPhone)
   );
   const myTransactions = transactions.filter(
     (t) =>
       t.customer_user_id === authSession.userId ||
-      (myCrm && myCrm.phone && t.customer_phone === myCrm.phone)
+      (hasMatchablePhone && t.customer_phone === safeMyPhone)
   );
 
   const safeIdPreview = sanitizeUrl(idPreview);
@@ -358,6 +379,22 @@ export const ClientPortalPage: React.FC = () => {
           <div>
             <p className={`text-sm font-semibold ${kycInfo.colorClass}`}>{kycInfo.label}</p>
             <p className="text-xs text-[#18181B]/70 mt-0.5">{kycInfo.desc}</p>
+            {kycStatus === 'pending' && myCrm?.kyc_submitted_at && (
+              <p className="text-[11px] text-[#18181B]/60 mt-1">
+                Enviado el{' '}
+                {new Date(myCrm.kyc_submitted_at).toLocaleDateString('es-VE', {
+                  dateStyle: 'medium',
+                })}
+              </p>
+            )}
+            {kycStatus === 'verified' && myCrm?.kyc_verified_at && (
+              <p className="text-[11px] text-emerald-700 mt-1">
+                Verificado el{' '}
+                {new Date(myCrm.kyc_verified_at).toLocaleDateString('es-VE', {
+                  dateStyle: 'medium',
+                })}
+              </p>
+            )}
             {kycStatus === 'rejected' && myCrm?.kyc_rejection_reason && (
               <p className="text-xs text-[#B91C1C] mt-1 font-medium">
                 Motivo: {myCrm.kyc_rejection_reason}
@@ -456,7 +493,7 @@ export const ClientPortalPage: React.FC = () => {
                 maxLength={40}
                 disabled={isKycVerified}
                 value={crmForm.document_number}
-                onChange={(e) => updateCrmField('document_number', e.target.value)}
+                onChange={(e) => updateCrmField('document_number', e.target.value.replace(/\s+/g, ''))}
                 placeholder="Ej. 19.482.310"
                 className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md disabled:opacity-60 disabled:cursor-not-allowed"
               />
@@ -512,69 +549,93 @@ export const ClientPortalPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label
-                className={`block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center bg-[#FAF7F2] ${
-                  isKycVerified || uploadingField !== null
-                    ? 'opacity-75 cursor-not-allowed'
-                    : 'cursor-pointer hover:border-[#C9A962]'
-                }`}
-              >
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={isKycVerified || uploadingField !== null}
-                  className="hidden"
-                  onChange={(e) => {
-                    void handleKycUpload('kyc_id_front_path', e.target.files?.[0]);
-                    e.currentTarget.value = '';
-                  }}
-                />
-                {safeIdPreview ? (
-                  <img
-                    src={safeIdPreview}
-                    alt="Documento de identidad"
-                    className="w-full h-28 object-cover rounded mb-2"
+              <div className="space-y-1.5">
+                <label
+                  className={`block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center bg-[#FAF7F2] ${
+                    isKycVerified || uploadingField !== null
+                      ? 'opacity-75 cursor-not-allowed'
+                      : 'cursor-pointer hover:border-[#C9A962]'
+                  }`}
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={isKycVerified || uploadingField !== null}
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleKycUpload('kyc_id_front_path', e.target.files?.[0]);
+                      e.currentTarget.value = '';
+                    }}
                   />
-                ) : (
-                  <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
+                  {safeIdPreview ? (
+                    <img
+                      src={safeIdPreview}
+                      alt="Documento de identidad"
+                      className="w-full h-28 object-cover rounded mb-2"
+                    />
+                  ) : (
+                    <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
+                  )}
+                  <span className="text-xs font-medium text-[#18181B]">
+                    {uploadingField === 'front' ? 'Optimizando imagen...' : 'Cédula / RIF Frontal'}
+                  </span>
+                </label>
+                {!isKycVerified && safeIdPreview && (
+                  <button
+                    type="button"
+                    disabled={uploadingField !== null}
+                    onClick={() => handleClearKycImage('kyc_id_front_path')}
+                    className="text-[11px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
+                  >
+                    Quitar foto frontal
+                  </button>
                 )}
-                <span className="text-xs font-medium text-[#18181B]">
-                  {uploadingField === 'front' ? 'Optimizando imagen...' : 'Cédula / RIF Frontal'}
-                </span>
-              </label>
+              </div>
 
-              <label
-                className={`block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center bg-[#FAF7F2] ${
-                  isKycVerified || uploadingField !== null
-                    ? 'opacity-75 cursor-not-allowed'
-                    : 'cursor-pointer hover:border-[#C9A962]'
-                }`}
-              >
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={isKycVerified || uploadingField !== null}
-                  className="hidden"
-                  onChange={(e) => {
-                    void handleKycUpload('kyc_selfie_path', e.target.files?.[0]);
-                    e.currentTarget.value = '';
-                  }}
-                />
-                {safeSelfiePreview ? (
-                  <img
-                    src={safeSelfiePreview}
-                    alt="Selfie con documento"
-                    className="w-full h-28 object-cover rounded mb-2"
+              <div className="space-y-1.5">
+                <label
+                  className={`block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center bg-[#FAF7F2] ${
+                    isKycVerified || uploadingField !== null
+                      ? 'opacity-75 cursor-not-allowed'
+                      : 'cursor-pointer hover:border-[#C9A962]'
+                  }`}
+                >
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={isKycVerified || uploadingField !== null}
+                    className="hidden"
+                    onChange={(e) => {
+                      void handleKycUpload('kyc_selfie_path', e.target.files?.[0]);
+                      e.currentTarget.value = '';
+                    }}
                   />
-                ) : (
-                  <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
+                  {safeSelfiePreview ? (
+                    <img
+                      src={safeSelfiePreview}
+                      alt="Selfie con documento"
+                      className="w-full h-28 object-cover rounded mb-2"
+                    />
+                  ) : (
+                    <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
+                  )}
+                  <span className="text-xs font-medium text-[#18181B]">
+                    {uploadingField === 'selfie'
+                      ? 'Optimizando imagen...'
+                      : 'Selfie o Comprobante Comercial'}
+                  </span>
+                </label>
+                {!isKycVerified && safeSelfiePreview && (
+                  <button
+                    type="button"
+                    disabled={uploadingField !== null}
+                    onClick={() => handleClearKycImage('kyc_selfie_path')}
+                    className="text-[11px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
+                  >
+                    Quitar selfie / comprobante
+                  </button>
                 )}
-                <span className="text-xs font-medium text-[#18181B]">
-                  {uploadingField === 'selfie'
-                    ? 'Optimizando imagen...'
-                    : 'Selfie o Comprobante Comercial'}
-                </span>
-              </label>
+              </div>
             </div>
 
             {!isKycVerified && (

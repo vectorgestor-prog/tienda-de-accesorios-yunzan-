@@ -16,7 +16,7 @@ const TIMELINE_STEPS: OrderStatus[] = [
 export const TrackOrderPage: React.FC = () => {
   const { trackOrder, settings } = useStore();
   const [searchParams] = useSearchParams();
-  const [codeInput, setCodeInput] = useState(searchParams.get('code') || 'YZ-00123');
+  const [codeInput, setCodeInput] = useState(searchParams.get('code') || '');
   const [loading, setLoading] = useState(false);
   const [order, setOrder] = useState<Order | null>(null);
   const [searched, setSearched] = useState(false);
@@ -38,8 +38,6 @@ export const TrackOrderPage: React.FC = () => {
     if (initial) {
       setCodeInput(initial);
       performSearch(initial);
-    } else {
-      performSearch('YZ-00123');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);

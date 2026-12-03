@@ -128,4 +128,12 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedResult: 'PERMISSION_DENIED',
     payload: { id: 'crm-arbitrary-extra', user_id: 'user1' },
   },
+  {
+    id: 16,
+    name: 'Admin Approval of Incomplete KYC Profile',
+    collectionPath: 'crm_customers/crm-incomplete',
+    operation: 'update',
+    expectedResult: 'PERMISSION_DENIED',
+    payload: { kyc_status: 'verified', document_number: '', kyc_id_front_path: '' },
+  },
 ];

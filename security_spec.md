@@ -23,3 +23,5 @@
 13. **Incomplete or Forged-URI KYC Submission**: Owner attempting `PATCH /crm_customers/crm-{uid}` with `{ kyc_status: "pending", document_number: "", kyc_id_front_path: "javascript:alert(1)" }`.
 14. **Verified Identity Document Tamper**: Already-verified owner attempting `PATCH /crm_customers/crm-{uid}` changing `document_number` or replacing `kyc_id_front_path`.
 15. **CRM Multi-Document Flood**: Signed-in user creating `POST /crm_customers/crm-arbitrary-2` instead of canonical `crm-{uid}`.
+16. **Admin Empty-KYC Approval**: Admin attempting `PATCH /crm_customers/crm-{uid}` `{ kyc_status: "verified" }` on a profile without valid document number and both KYC photos.
+

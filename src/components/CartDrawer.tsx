@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { Invoice, Order, PaymentMethodId } from '../types';
+import { CRMCustomer, Invoice, Order, PaymentMethodId } from '../types';
 import {
   computeFiscalBreakdown,
   formatMoney,
@@ -23,6 +23,22 @@ import {
 } from '../utils/formatters';
 import { sanitizeWorkerVerifyUrl, verifyTurnstileToken } from '../utils/turnstile';
 import { TurnstileWidget } from './TurnstileWidget';
+
+function parseDocumentField(raw: string): {
+  document_type: CRMCustomer['document_type'];
+  document_number: string;
+} {
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
+  const match = cleaned.match(/^([VEJP])[-:]?(.+)$/);
+  if (match) {
+    const prefix = match[1];
+    const num = match[2];
+    const document_type: CRMCustomer['document_type'] =
+      prefix === 'E' ? 'E' : prefix === 'J' ? 'J' : prefix === 'P' ? 'Pasaporte' : 'V';
+    return { document_type, document_number: num.slice(0, 40) };
+  }
+  return { document_type: 'V', document_number: cleaned.slice(0, 40) };
+}
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -37,6 +53,7 @@ export const CartDrawer: React.FC = () => {
     setSelectedInvoice,
     authSession,
     crmCustomers,
+    upsertMyCRMProfile,
   } = useStore();
 
   const activePaymentMethods = settings.payment_methods.filter((m) => m.active);
@@ -54,6 +71,8 @@ export const CartDrawer: React.FC = () => {
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileStatus, setTurnstileStatus] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [saveProfileOnCheckout, setSaveProfileOnCheckout] = useState(true);
+  const prefilledKeyRef = useRef('');
   const [confirmed, setConfirmed] = useState<{
     order: Order;
     invoice: Invoice;
@@ -70,27 +89,52 @@ export const CartDrawer: React.FC = () => {
     }
   }, [activePaymentMethods, paymentMethod]);
 
+  const myCrm = authSession
+    ? crmCustomers.find((c) => c.user_id === authSession.userId) || null
+    : null;
+
   useEffect(() => {
-    if (!authSession) return;
-    const crm = crmCustomers.find((c) => c.user_id === authSession.userId);
-    if (crm) {
-      if (!customerName) setCustomerName(crm.full_name);
-      if (!customerDocument && crm.document_number) {
-        setCustomerDocument(`${crm.document_type}-${crm.document_number}`);
-      }
-      if (!customerPhone) setCustomerPhone(crm.phone);
-      if (!customerAddress) {
-        setCustomerAddress([crm.address, crm.city].filter(Boolean).join(', '));
-      }
+    if (!authSession) {
+      prefilledKeyRef.current = '';
+      return;
     }
-  }, [authSession, crmCustomers, customerName, customerDocument, customerPhone, customerAddress]);
+    const nextKey = `${authSession.userId}::${myCrm?.updated_at || 'none'}`;
+    if (prefilledKeyRef.current === nextKey) return;
+    prefilledKeyRef.current = nextKey;
+
+    if (myCrm) {
+      setCustomerName((prev) => prev || myCrm.full_name || authSession.fullName);
+      if (myCrm.document_number) {
+        setCustomerDocument((prev) => prev || `${myCrm.document_type}-${myCrm.document_number}`);
+      }
+      setCustomerPhone((prev) => prev || myCrm.phone || '');
+      const fullAddr = [myCrm.address, myCrm.city].filter(Boolean).join(', ');
+      setCustomerAddress((prev) => prev || fullAddr);
+    } else {
+      setCustomerName((prev) => prev || authSession.fullName);
+    }
+  }, [authSession, myCrm]);
 
   if (!cartOpen) return null;
 
-  const subtotal = cart.reduce(
+  const crmDiscountPct =
+    myCrm && myCrm.kyc_status === 'verified'
+      ? Math.min(60, Math.max(0, Number(myCrm.discount_percent) || 0))
+      : 0;
+
+  const grossSubtotal = cart.reduce(
     (sum, item) => sum + (item.product.sale_price ?? item.product.price) * item.quantity,
     0
   );
+  const subtotal = cart.reduce((sum, item) => {
+    const basePrice = item.product.sale_price ?? item.product.price;
+    const unitPrice =
+      crmDiscountPct > 0
+        ? Number((basePrice * (1 - crmDiscountPct / 100)).toFixed(2))
+        : basePrice;
+    return sum + unitPrice * item.quantity;
+  }, 0);
+  const crmDiscountSavedUsd = Math.max(0, Number((grossSubtotal - subtotal).toFixed(2)));
   const baseShipping = Math.max(0, Number(settings.shipping_cost) || 0);
   const freeShippingEnabled = Boolean(settings.free_shipping_enabled);
   const threshold = Math.max(0, Number(settings.free_shipping_threshold) || 0);
@@ -195,6 +239,26 @@ export const CartDrawer: React.FC = () => {
         paymentMethod: selectedMethod.id,
         paymentReference: paymentReference.trim(),
       });
+
+      if (authSession && saveProfileOnCheckout) {
+        const parsedDoc = parseDocumentField(customerDocument);
+        try {
+          await upsertMyCRMProfile({
+            full_name: customerName.trim(),
+            phone: customerPhone.trim(),
+            address: customerAddress.trim(),
+            ...(myCrm?.kyc_status !== 'verified'
+              ? {
+                  document_type: parsedDoc.document_type,
+                  document_number: parsedDoc.document_number,
+                }
+              : {}),
+          });
+        } catch {
+          // Do not block a confirmed order if optional CRM sync encounters a transient issue
+        }
+      }
+
       setConfirmed(result);
       setPaymentReference('');
       setTurnstileToken('');
@@ -648,6 +712,18 @@ export const CartDrawer: React.FC = () => {
                   />
                 </div>
 
+                {authSession && (
+                  <label className="flex items-start gap-2 text-xs text-[#18181B]/80 cursor-pointer pt-1">
+                    <input
+                      type="checkbox"
+                      checked={saveProfileOnCheckout}
+                      onChange={(e) => setSaveProfileOnCheckout(e.target.checked)}
+                      className="mt-0.5 accent-[#18181B]"
+                    />
+                    <span>Guardar estos datos de contacto y entrega en Mi Cuenta Yunzan</span>
+                  </label>
+                )}
+
                 {turnstileActive && (
                   <div className="p-3 rounded-md border border-[#18181B]/15 bg-white space-y-2">
                     <p className="text-xs font-semibold text-[#18181B]">
@@ -692,6 +768,14 @@ export const CartDrawer: React.FC = () => {
         {!confirmed && cart.length > 0 && (
           <div className="p-5 border-t border-[#18181B]/10 bg-white space-y-3">
             <div className="space-y-1 text-xs">
+              {crmDiscountSavedUsd > 0 && (
+                <div className="flex justify-between text-emerald-700 font-medium">
+                  <span>Beneficio CRM Verificado (-{crmDiscountPct}%)</span>
+                  <span className="font-mono tabular-nums">
+                    -{formatMoney(crmDiscountSavedUsd, settings.currency_symbol)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between text-[#18181B]/70">
                 <span>Base Imponible + IVA ({settings.iva_percent}%)</span>
                 <span className="font-mono tabular-nums">

@@ -319,6 +319,94 @@ export async function fetchPrivateDataFromFirestore(params: {
   }
 }
 
+export function subscribePrivateDataFromFirestore(params: {
+  uid: string;
+  isAdmin: boolean;
+  onOrders: (orders: Order[]) => void;
+  onInvoices: (invoices: Invoice[]) => void;
+  onTransactions: (transactions: CompletedTransaction[]) => void;
+  onCrmCustomers: (crmCustomers: CRMCustomer[]) => void;
+  onError?: (error: unknown) => void;
+}): Unsubscribe {
+  const { uid, isAdmin, onOrders, onInvoices, onTransactions, onCrmCustomers, onError } = params;
+
+  const handleErr = (path: string) => (error: unknown) => {
+    if (isOfflineNetworkError(error)) return;
+    try {
+      handleFirestoreError(error, OperationType.LIST, path);
+    } catch (wrapped) {
+      onError?.(wrapped);
+    }
+  };
+
+  const ordersQ = isAdmin
+    ? collection(db, 'orders')
+    : query(collection(db, 'orders'), where('customer_user_id', '==', uid));
+
+  const invoicesQ = isAdmin
+    ? collection(db, 'invoices')
+    : query(collection(db, 'invoices'), where('customer_user_id', '==', uid));
+
+  const txnQ = isAdmin
+    ? collection(db, 'transactions')
+    : query(collection(db, 'transactions'), where('customer_user_id', '==', uid));
+
+  const crmQ = isAdmin
+    ? collection(db, 'crm_customers')
+    : query(collection(db, 'crm_customers'), where('user_id', '==', uid));
+
+  const unsubOrders = onSnapshot(
+    ordersQ,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as Order)
+        .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
+      onOrders(list);
+    },
+    handleErr('orders')
+  );
+
+  const unsubInvoices = onSnapshot(
+    invoicesQ,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as Invoice)
+        .sort((a, b) => Date.parse(b.issued_at || '') - Date.parse(a.issued_at || ''));
+      onInvoices(list);
+    },
+    handleErr('invoices')
+  );
+
+  const unsubTxns = onSnapshot(
+    txnQ,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as CompletedTransaction)
+        .sort((a, b) => Date.parse(b.completed_at || '') - Date.parse(a.completed_at || ''));
+      onTransactions(list);
+    },
+    handleErr('transactions')
+  );
+
+  const unsubCrm = onSnapshot(
+    crmQ,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as CRMCustomer)
+        .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
+      onCrmCustomers(list);
+    },
+    handleErr('crm_customers')
+  );
+
+  return () => {
+    unsubOrders();
+    unsubInvoices();
+    unsubTxns();
+    unsubCrm();
+  };
+}
+
 export interface BootstrapCatalogOptions {
   deletedProductIds?: Set<string>;
   includeDeletedSeeds?: boolean;
@@ -938,8 +1026,8 @@ function normalizeDocType(raw: unknown): CRMCustomer['document_type'] {
 }
 
 export async function upsertCrmCustomerInFirestore(customer: CRMCustomer): Promise<void> {
-  const safeId = sanitizeFirestoreDocId(customer.id, 'crm');
   const safeUserId = sanitizeFirestoreDocId(customer.user_id, 'user');
+  const safeId = `crm-${safeUserId}`;
   const path = `crm_customers/${safeId}`;
   const ref = doc(db, 'crm_customers', safeId);
 
@@ -962,11 +1050,28 @@ export async function upsertCrmCustomerInFirestore(customer: CRMCustomer): Promi
   const safeAddress = String(customer.address || '').trim().slice(0, 400);
   const safeCity = String(customer.city || '').trim().slice(0, 100);
   const safeDocType = normalizeDocType(customer.document_type);
-  const safeDocNumber = String(customer.document_number || '').trim().slice(0, 40);
+  const safeDocNumber = String(customer.document_number || '')
+    .replace(/\s+/g, '')
+    .trim()
+    .slice(0, 40);
   const safeEmail = String(customer.email || '').trim().toLowerCase().slice(0, 200);
+  if (safeEmail.length < 3 || !safeEmail.includes('@')) {
+    throw new Error('Tu sesión debe tener un correo electrónico válido para guardar tu perfil.');
+  }
   const safeSubmittedAt = customer.kyc_submitted_at
     ? String(customer.kyc_submitted_at).trim().slice(0, 64)
     : null;
+
+  if (customer.kyc_status === 'pending') {
+    if (!/^[A-Za-z0-9.\-]{5,40}$/.test(safeDocNumber)) {
+      throw new Error(
+        'El número de documento debe tener entre 5 y 40 caracteres válidos (letras, números, puntos o guiones, sin espacios).'
+      );
+    }
+    if (safePhone.replace(/\D/g, '').length < 7) {
+      throw new Error('Ingresa un número de teléfono o WhatsApp válido (mínimo 7 dígitos).');
+    }
+  }
 
   try {
     const existing = await getDoc(ref);

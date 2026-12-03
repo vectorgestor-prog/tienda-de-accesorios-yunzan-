@@ -33,7 +33,8 @@ export const AdminCRMPanel: React.FC = () => {
   const { crmCustomers, orders, adminUpdateCRMCustomer, settings } = useStore();
   const [search, setSearch] = useState('');
   const [kycFilter, setKycFilter] = useState<'all' | KYCStatus>('all');
-  const [selectedClient, setSelectedClient] = useState<CRMCustomer | null>(null);
+  const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
+  const selectedClient = crmCustomers.find((c) => c.id === selectedClientId) ?? null;
   const [signedFrontUrl, setSignedFrontUrl] = useState('');
   const [signedSelfieUrl, setSignedSelfieUrl] = useState('');
   const [previewModal, setPreviewModal] = useState<{ title: string; url: string } | null>(null);
@@ -88,6 +89,21 @@ export const AdminCRMPanel: React.FC = () => {
       return;
     }
 
+    const hasCompleteKycDocs =
+      /^[A-Za-z0-9.\-]{5,40}$/.test((selectedClient.document_number || '').replace(/\s+/g, '').trim()) &&
+      (selectedClient.kyc_id_front_path || '').trim().length >= 20 &&
+      (selectedClient.kyc_selfie_path || '').trim().length >= 20 &&
+      (selectedClient.phone || '').trim().length >= 6 &&
+      (selectedClient.city || '').trim().length >= 2 &&
+      (selectedClient.address || '').trim().length >= 5;
+
+    if (nextKyc === 'verified' && selectedClient.kyc_status !== 'verified' && !hasCompleteKycDocs) {
+      setStatusError(
+        'El cliente debe tener documento válido, teléfono, ciudad, dirección y ambas fotos KYC cargadas antes de aprobar.'
+      );
+      return;
+    }
+
     const patch: Partial<CRMCustomer> = {
       segment,
       discount_percent: Math.min(60, Math.max(0, Number(discountPercent) || 0)),
@@ -113,7 +129,6 @@ export const AdminCRMPanel: React.FC = () => {
     setSavingBusy(true);
     try {
       await adminUpdateCRMCustomer(selectedClient.id, patch);
-      setSelectedClient((prev) => (prev ? { ...prev, ...patch } : null));
       if (nextKyc === 'verified') setRejectionReason('');
       setStatusFeedback(
         nextKyc === 'verified'
@@ -129,11 +144,12 @@ export const AdminCRMPanel: React.FC = () => {
     }
   };
 
+  const clientPhone = selectedClient?.phone?.trim() || '';
   const clientOrders = selectedClient
     ? orders.filter(
         (o) =>
           o.customer_user_id === selectedClient.user_id ||
-          (selectedClient.phone && o.customer_phone === selectedClient.phone)
+          (clientPhone.length >= 6 && o.customer_phone === clientPhone)
       )
     : [];
 
@@ -159,6 +175,7 @@ export const AdminCRMPanel: React.FC = () => {
               { id: 'pending', label: 'KYC Pendiente' },
               { id: 'verified', label: 'Verificados' },
               { id: 'rejected', label: 'Rechazados' },
+              { id: 'unsubmitted', label: 'Sin enviar' },
             ] as const
           ).map((tab) => (
             <button
@@ -234,7 +251,7 @@ export const AdminCRMPanel: React.FC = () => {
                     <td className="px-4 py-3 text-right">
                       <button
                         type="button"
-                        onClick={() => setSelectedClient(client)}
+                        onClick={() => setSelectedClientId(client.id)}
                         className="px-3 py-1.5 rounded bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] cursor-pointer whitespace-nowrap"
                       >
                         Abrir Control
@@ -252,7 +269,7 @@ export const AdminCRMPanel: React.FC = () => {
       {selectedClient && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
-          onClick={() => setSelectedClient(null)}
+          onClick={() => setSelectedClientId(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -276,7 +293,7 @@ export const AdminCRMPanel: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedClient(null)}
+                onClick={() => setSelectedClientId(null)}
                 aria-label="Cerrar panel de cliente"
                 className="p-2 rounded hover:bg-[#F3EDE2] cursor-pointer"
               >
@@ -441,7 +458,9 @@ export const AdminCRMPanel: React.FC = () => {
                     min={0}
                     max={60}
                     value={discountPercent}
-                    onChange={(e) => setDiscountPercent(Number(e.target.value))}
+                    onChange={(e) =>
+                      setDiscountPercent(Math.min(60, Math.max(0, Number(e.target.value) || 0)))
+                    }
                     className="w-full px-3 py-2 text-xs font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
                   />
                 </div>
@@ -454,7 +473,7 @@ export const AdminCRMPanel: React.FC = () => {
                     type="number"
                     min={0}
                     value={creditLimit}
-                    onChange={(e) => setCreditLimit(Number(e.target.value))}
+                    onChange={(e) => setCreditLimit(Math.max(0, Number(e.target.value) || 0))}
                     className="w-full px-3 py-2 text-xs font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
                   />
                 </div>

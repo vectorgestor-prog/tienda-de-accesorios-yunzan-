@@ -9,12 +9,8 @@ import {
   LEGACY_DEFAULT_STORE_COORDS,
   SEED_BANNERS,
   SEED_CATEGORIES,
-  SEED_CRM_CUSTOMERS,
-  SEED_INVOICES,
-  SEED_ORDERS,
   SEED_PRODUCTS,
   SEED_REVIEWS,
-  SEED_TRANSACTIONS,
 } from '../data/seedData';
 import {
   auth,
@@ -38,6 +34,7 @@ import {
   saveCategoryInFirestore,
   saveProductInFirestore,
   saveSettingsInFirestore,
+  subscribePrivateDataFromFirestore,
   subscribePublicCatalogFromFirestore,
   updateInvoiceStatusInFirestore,
   updateOrderStatusInFirestore,
@@ -449,16 +446,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     readStorage(STORAGE_KEYS.BANNERS, SEED_BANNERS)
   );
   const [orders, setOrders] = useState<Order[]>(() =>
-    readStorage(STORAGE_KEYS.ORDERS, SEED_ORDERS)
+    readStorage(STORAGE_KEYS.ORDERS, [])
   );
   const [invoices, setInvoices] = useState<Invoice[]>(() =>
-    readStorage(STORAGE_KEYS.INVOICES, SEED_INVOICES)
+    readStorage(STORAGE_KEYS.INVOICES, [])
   );
   const [transactions, setTransactions] = useState<CompletedTransaction[]>(() =>
-    readStorage(STORAGE_KEYS.TRANSACTIONS, SEED_TRANSACTIONS)
+    readStorage(STORAGE_KEYS.TRANSACTIONS, [])
   );
   const [crmCustomers, setCrmCustomers] = useState<CRMCustomer[]>(() =>
-    readStorage(STORAGE_KEYS.CRM, SEED_CRM_CUSTOMERS)
+    readStorage(STORAGE_KEYS.CRM, [])
   );
   const [reviews, setReviews] = useState<Review[]>(SEED_REVIEWS);
   const [settings, setSettings] = useState<StoreSettings>(() => {
@@ -565,14 +562,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           idbGet<Product[]>(STORAGE_KEYS.REMOTE_PRODUCTS_CACHE),
           hydrateLocalArray<Category>(STORAGE_KEYS.CATEGORIES, [], SEED_CATEGORIES),
           hydrateLocalArray<Banner>(STORAGE_KEYS.BANNERS, [], SEED_BANNERS),
-          hydrateLocalArray<Order>(STORAGE_KEYS.ORDERS, [], SEED_ORDERS),
-          hydrateLocalArray<Invoice>(STORAGE_KEYS.INVOICES, [], SEED_INVOICES),
-          hydrateLocalArray<CompletedTransaction>(
-            STORAGE_KEYS.TRANSACTIONS,
-            [],
-            SEED_TRANSACTIONS
-          ),
-          hydrateLocalArray<CRMCustomer>(STORAGE_KEYS.CRM, [], SEED_CRM_CUSTOMERS),
+          hydrateLocalArray<Order>(STORAGE_KEYS.ORDERS, [], []),
+          hydrateLocalArray<Invoice>(STORAGE_KEYS.INVOICES, [], []),
+          hydrateLocalArray<CompletedTransaction>(STORAGE_KEYS.TRANSACTIONS, [], []),
+          hydrateLocalArray<CRMCustomer>(STORAGE_KEYS.CRM, [], []),
           hydrateLocalObject<StoreSettings>(STORAGE_KEYS.SETTINGS, [], DEFAULT_SETTINGS),
           idbGet<Partial<UserSavedOptions>>(STORAGE_KEYS.SAVED_OPTIONS),
           readOfflineModePref(),
@@ -1037,6 +1030,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!user) {
         setAuthSession(null);
         authSessionRef.current = null;
+        setOrders([]);
+        setInvoices([]);
+        setTransactions([]);
+        setCrmCustomers([]);
         return;
       }
 
@@ -1127,6 +1124,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       unsubscribe();
     };
   }, [effectiveOffline, applyRemoteProductsSync]);
+
+  // Suscripción en tiempo real a datos privados (CRM, KYC, pedidos, facturas) para el usuario autenticado
+  useEffect(() => {
+    if (effectiveOffline || !authSession || !auth.currentUser) return;
+    if (auth.currentUser.uid !== authSession.userId) return;
+
+    let cancelled = false;
+    const unsubscribe = subscribePrivateDataFromFirestore({
+      uid: authSession.userId,
+      isAdmin: authSession.role === 'admin',
+      onOrders: (remoteOrders) => {
+        if (!cancelled) setOrders(remoteOrders);
+      },
+      onInvoices: (remoteInvoices) => {
+        if (!cancelled) setInvoices(remoteInvoices);
+      },
+      onTransactions: (remoteTxns) => {
+        if (!cancelled) setTransactions(remoteTxns);
+      },
+      onCrmCustomers: (remoteCrm) => {
+        void getOfflineOutbox().then((outbox) => {
+          if (!cancelled) {
+            setCrmCustomers(mergeRemoteCrmWithOutbox(remoteCrm, outbox));
+          }
+        });
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [effectiveOffline, authSession]);
 
   useEffect(() => {
     const syncIfVisible = () => {
@@ -1324,6 +1354,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       const liveProducts = productsRef.current;
+      const activeCrm = authSessionRef.current
+        ? crmCustomersRef.current.find((c) => c.user_id === authSessionRef.current?.userId)
+        : undefined;
+      const crmDiscountPct =
+        activeCrm && activeCrm.kyc_status === 'verified'
+          ? Math.min(60, Math.max(0, Number(activeCrm.discount_percent) || 0))
+          : 0;
       const orderItems: OrderItem[] = [];
       const unavailableNames: string[] = [];
 
@@ -1334,11 +1371,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           continue;
         }
         const safeQty = Math.min(item.quantity, live.stock);
+        const baseUnitPrice = live.sale_price ?? live.price;
+        const discountedUnitPrice =
+          crmDiscountPct > 0
+            ? Number((baseUnitPrice * (1 - crmDiscountPct / 100)).toFixed(2))
+            : baseUnitPrice;
         orderItems.push({
           product_id: live.id,
           name: live.name,
           quantity: safeQty,
-          unit_price: live.sale_price ?? live.price,
+          unit_price: discountedUnitPrice,
           color: item.selectedColor,
           size: item.selectedSize,
           image: live.images[0] || '',
@@ -2143,8 +2185,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         throw new Error('Debes iniciar sesión para guardar tu perfil CRM.');
       }
       const now = new Date().toISOString();
+      const canonicalId = `crm-${currentAuth.userId}`;
       const previousCrmSnapshot = crmCustomersRef.current;
       const existing = previousCrmSnapshot.find((c) => c.user_id === currentAuth.userId);
+
+      const safeEmail = (auth.currentUser?.email || currentAuth.email || '').trim().toLowerCase().slice(0, 200);
+      if (safeEmail.length < 3 || !safeEmail.includes('@')) {
+        throw new Error('Tu sesión requiere un correo electrónico verificado para guardar tus datos.');
+      }
 
       const safeFullName = String(
         profile.full_name ?? existing?.full_name ?? currentAuth.fullName
@@ -2167,6 +2215,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (existing?.kyc_status === 'verified') {
         nextCustomer = {
           ...existing,
+          id: canonicalId,
           full_name: safeFullName,
           business_name: safeBusinessName,
           phone: safePhone,
@@ -2181,6 +2230,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             ? rawDocType
             : 'V';
         const safeDocNumber = String(profile.document_number ?? existing?.document_number ?? '')
+          .replace(/\s+/g, '')
           .trim()
           .slice(0, 40);
 
@@ -2210,8 +2260,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         if (nextKycStatus === 'pending') {
           const missing: string[] = [];
-          if (safeDocNumber.length < 5) missing.push('número de documento válido');
-          if (safePhone.length < 6) missing.push('teléfono o WhatsApp');
+          if (!/^[A-Za-z0-9.\-]{5,40}$/.test(safeDocNumber)) {
+            missing.push('número de documento válido (5-40 caracteres sin espacios)');
+          }
+          if (safePhone.length < 6 || safePhone.replace(/\D/g, '').length < 7) {
+            missing.push('teléfono o WhatsApp válido');
+          }
           if (safeCity.length < 2) missing.push('ciudad');
           if (safeAddress.length < 5) missing.push('dirección de entrega');
           if (safeFront.length < 20) missing.push('foto frontal del documento');
@@ -2226,6 +2280,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         nextCustomer = existing
           ? {
               ...existing,
+              id: canonicalId,
               full_name: safeFullName,
               business_name: safeBusinessName,
               phone: safePhone,
@@ -2244,7 +2299,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               updated_at: now,
             }
           : {
-              id: `crm-${currentAuth.userId}`,
+              id: canonicalId,
               user_id: currentAuth.userId,
               email: currentAuth.email,
               full_name: safeFullName,
