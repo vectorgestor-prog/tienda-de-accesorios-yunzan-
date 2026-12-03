@@ -22,28 +22,28 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md p-3 sm:p-6 overflow-y-auto"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-3xl bg-white rounded-xl shadow-2xl border border-[#18181B]/15 overflow-hidden my-auto max-h-[94vh] overflow-y-auto"
+        className="relative w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-[#D4AF37]/40 overflow-hidden my-auto max-h-[94vh] overflow-y-auto"
       >
         {/* Top Action Bar (non-printable) */}
-        <div className="no-print px-6 py-3.5 bg-[#18181B] text-[#FAF7F2] flex items-center justify-between gap-4">
+        <div className="no-print px-6 py-3.5 bg-[#0B090E]/95 text-white border-b border-[#D4AF37]/30 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-xs font-medium">
-            <span className="text-[#C9A962] uppercase tracking-widest font-semibold">
+            <span className="text-[#F3D37A] uppercase tracking-widest font-semibold">
               Factura Digital Venezuela
             </span>
-            <span className="text-[#FAF7F2]/50">·</span>
-            <span className="font-mono">N° {invoice.invoice_number}</span>
+            <span className="text-white/45">·</span>
+            <span className="font-mono text-white">N° {invoice.invoice_number}</span>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded bg-[#C9A962] text-[#18181B] text-xs font-semibold hover:bg-[#d8b973] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md crystal-gold text-[#09090b] text-xs font-semibold cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               Imprimir / Guardar PDF
@@ -52,25 +52,27 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Cerrar factura"
-              className="p-1.5 rounded hover:bg-white/10 text-[#FAF7F2] cursor-pointer"
+              className="p-1.5 rounded hover:bg-white/15 text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Printable SENIAT-formatted Venezuelan Invoice Body */}
+        {/* Printable SENIAT-formatted Venezuelan Invoice Body (Crisp white fiscal sheet for printing) */}
         <div id="yunzan-printable-invoice" className="p-6 sm:p-8 space-y-6 text-[#18181B] bg-white">
           {/* Header: Issuer & Control Numbers */}
           <div className="flex flex-col sm:flex-row justify-between gap-6 pb-5 border-b-2 border-[#18181B]">
             <div className="flex items-start gap-3.5">
               {logo && (
-                <img
-                  src={logo}
-                  alt={invoice.issuer_razon_social}
-                  referrerPolicy="no-referrer"
-                  className="w-14 h-14 object-contain rounded border border-[#18181B]/15 p-1 bg-white shrink-0"
-                />
+                <div className="w-14 h-14 rounded-full overflow-hidden border border-[#D4AF37]/70 bg-[#991B1B] shrink-0">
+                  <img
+                    src={logo}
+                    alt={invoice.issuer_razon_social}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover scale-[1.07]"
+                  />
+                </div>
               )}
               <div className="space-y-0.5 text-xs">
                 <h2 className="font-serif text-xl font-bold text-[#18181B]">

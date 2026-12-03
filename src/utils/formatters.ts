@@ -183,3 +183,12 @@ export function sanitizeCsvCell(val: string | number | null | undefined): string
   const formulaSafe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
   return `"${formulaSafe.replace(/"/g, '""')}"`;
 }
+
+export function normalizeSearchText(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+

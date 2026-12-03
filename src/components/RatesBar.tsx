@@ -15,35 +15,35 @@ export const RatesBar: React.FC = () => {
     : 'Hoy';
 
   return (
-    <div className="no-print bg-[#18181B] text-[#FAF7F2] border-b border-[#C9A962]/25">
+    <div className="no-print bg-gradient-to-r from-[#18090C]/80 via-[#0A0A0E]/80 to-[#140F06]/80 backdrop-blur-xl text-white border-b border-[#D4AF37]/25">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 text-[11px] sm:text-xs">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span className="text-[#C9A962] font-semibold tracking-wide uppercase">
+          <span className="text-[#F3D37A] font-semibold tracking-wide uppercase">
             Tasas del Día ({updatedLabel})
           </span>
-          <span className="text-[#FAF7F2]/30" aria-hidden="true">
+          <span className="text-white/25" aria-hidden="true">
             |
           </span>
-          <span>
+          <span className="text-white/85">
             BCV Oficial:{' '}
             <strong className="font-mono tabular-nums text-white">
               Bs. {rates.bcv_rate.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </strong>{' '}
-            <span className="text-[#FAF7F2]/60">/ USD</span>
+            <span className="text-white/55">/ USD</span>
           </span>
-          <span className="text-[#FAF7F2]/30" aria-hidden="true">
+          <span className="text-white/25" aria-hidden="true">
             ·
           </span>
-          <span>
+          <span className="text-white/85">
             Binance USDT:{' '}
-            <strong className="font-mono tabular-nums text-[#C9A962]">
+            <strong className="font-mono tabular-nums text-[#F3D37A]">
               Bs.{' '}
               {rates.binance_usdt_rate.toLocaleString('es-VE', {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               })}
             </strong>{' '}
-            <span className="text-[#FAF7F2]/60">/ USDT</span>
+            <span className="text-white/55">/ USDT</span>
           </span>
         </div>
 
@@ -51,7 +51,7 @@ export const RatesBar: React.FC = () => {
           type="button"
           onClick={() => refreshExchangeRates(true)}
           disabled={ratesLoading}
-          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#C9A962] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#F3D37A] hover:text-white disabled:opacity-50 transition-colors cursor-pointer"
         >
           <RefreshCw className={`w-3 h-3 ${ratesLoading ? 'animate-spin' : ''}`} />
           <span>{ratesLoading ? 'Actualizando...' : 'Actualizar tasas'}</span>

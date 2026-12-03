@@ -29,8 +29,8 @@ const InvoiceModal = lazy(() =>
 function RouteLoadingFallback() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 flex items-center justify-center">
-      <div className="flex items-center gap-3 text-sm text-[#18181B]/70 font-medium">
-        <span className="w-4 h-4 rounded-full border-2 border-[#C9A962] border-t-transparent animate-spin" />
+      <div className="crystal-panel px-5 py-3 rounded-xl flex items-center gap-3 text-sm text-white/85 font-medium">
+        <span className="w-4 h-4 rounded-full border-2 border-[#D4AF37] border-t-transparent animate-spin" />
         <span>Cargando módulo...</span>
       </div>
     </div>
@@ -66,7 +66,7 @@ export default function App() {
       <StoreProvider>
         <MapsProvider>
           <HashRouter>
-            <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#18181B]">
+            <div className="min-h-screen flex flex-col yunzan-crystal-canvas text-white">
               {mapsQuotaExceeded && (
                 <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
                   <span>

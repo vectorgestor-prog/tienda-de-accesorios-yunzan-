@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import {
+  assetPath,
   DEFAULT_PAYMENT_METHODS,
   DEFAULT_SETTINGS,
   DEFAULT_SOCIAL_LINKS,
@@ -8,10 +9,12 @@ import {
   DEFAULT_STORE_COORDS,
   LEGACY_DEFAULT_STORE_ADDRESS,
   LEGACY_DEFAULT_STORE_COORDS,
+  LEGACY_YUNZAN_LOGO_FILENAME,
   SEED_BANNERS,
   SEED_CATEGORIES,
   SEED_PRODUCTS,
   SEED_REVIEWS,
+  YUNZAN_LOGO_PATH,
 } from '../data/seedData';
 import {
   auth,
@@ -306,6 +309,8 @@ function normalizeLegacyStoreLocationSettings(
   raw: Partial<StoreSettings> | null | undefined
 ): Partial<StoreSettings> {
   if (!raw || typeof raw !== 'object') return {};
+  const next: Partial<StoreSettings> = { ...raw };
+
   const lat = Number(raw.store_lat);
   const lng = Number(raw.store_lng);
   const address = typeof raw.store_address === 'string' ? raw.store_address.trim() : '';
@@ -315,14 +320,27 @@ function normalizeLegacyStoreLocationSettings(
     (!Number.isFinite(lng) || Math.abs(lng - LEGACY_DEFAULT_STORE_COORDS.lng) < 0.0001);
 
   if (isLegacyAddress && isLegacyCoords) {
-    return {
-      ...raw,
-      store_address: DEFAULT_STORE_ADDRESS,
-      store_lat: DEFAULT_STORE_COORDS.lat,
-      store_lng: DEFAULT_STORE_COORDS.lng,
-    };
+    next.store_address = DEFAULT_STORE_ADDRESS;
+    next.store_lat = DEFAULT_STORE_COORDS.lat;
+    next.store_lng = DEFAULT_STORE_COORDS.lng;
   }
-  return raw;
+
+  const rawLogo = typeof raw.logo_url === 'string' ? raw.logo_url.trim() : '';
+  if (!rawLogo || rawLogo.includes(LEGACY_YUNZAN_LOGO_FILENAME)) {
+    next.logo_url = assetPath(YUNZAN_LOGO_PATH);
+  }
+
+  if (!raw.primary_color || raw.primary_color.toUpperCase() === '#C9A962') {
+    next.primary_color = DEFAULT_SETTINGS.primary_color;
+  }
+  if (!raw.secondary_color || raw.secondary_color.toUpperCase() === '#18181B') {
+    next.secondary_color = DEFAULT_SETTINGS.secondary_color;
+  }
+  if (!raw.background_color || raw.background_color.toUpperCase() === '#FAF7F2') {
+    next.background_color = DEFAULT_SETTINGS.background_color;
+  }
+
+  return next;
 }
 
 function readStorage<T>(key: string, fallback: T): T {

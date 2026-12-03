@@ -264,7 +264,6 @@ export const CartDrawer: React.FC = () => {
       setTurnstileToken('');
       setTurnstileStatus('');
       setTurnstileResetKey((prev) => prev + 1);
-      // Abrir WhatsApp mediante enlace seguro sin window.open
       const anchor = document.createElement('a');
       anchor.href = result.whatsappUrl;
       anchor.target = '_blank';
@@ -289,47 +288,47 @@ export const CartDrawer: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm"
       onClick={resetAndClose}
     >
       <aside
         aria-label="Carrito de compras"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md bg-[#FAF7F2] h-[100dvh] flex flex-col shadow-2xl border-l border-[#18181B]/10 pb-[env(safe-area-inset-bottom)]"
+        className="w-full max-w-md bg-[#0B090E]/90 backdrop-blur-2xl text-white h-[100dvh] flex flex-col shadow-2xl border-l border-[#D4AF37]/30 pb-[env(safe-area-inset-bottom)]"
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#18181B]/10 flex items-center justify-between bg-white">
+        <div className="px-5 py-4 border-b border-white/15 flex items-center justify-between bg-black/45">
           <div className="flex items-center gap-2">
-            <ShoppingBag className="w-5 h-5 text-[#9A7B36]" />
-            <h2 className="font-serif text-xl font-semibold text-[#18181B]">Tu Carrito</h2>
+            <ShoppingBag className="w-5 h-5 text-[#F3D37A]" />
+            <h2 className="font-serif text-xl font-semibold text-white">Tu Carrito</h2>
           </div>
           <button
             type="button"
             onClick={resetAndClose}
             aria-label="Cerrar carrito"
-            className="p-2 rounded-md text-[#18181B]/60 hover:text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
+            className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Free Shipping Progress Bar (solo si está activado desde el Panel Admin) */}
+        {/* Free Shipping Progress Bar */}
         {!confirmed && freeShippingEnabled && (
-          <div className="px-5 py-3 bg-[#F3EDE2] border-b border-[#18181B]/10">
-            <div className="flex items-center gap-2 text-xs text-[#18181B]">
-              <Truck className="w-4 h-4 text-[#9A7B36] shrink-0" />
+          <div className="px-5 py-3 bg-[#7F1D1D]/25 border-b border-white/12">
+            <div className="flex items-center gap-2 text-xs text-white">
+              <Truck className="w-4 h-4 text-[#F3D37A] shrink-0" />
               {threshold === 0 ? (
                 <span className="font-medium">
-                  Promoción activa: <strong>envío gratis</strong> en todos tus pedidos.
+                  Promoción activa: <strong className="text-[#F3D37A]">envío gratis</strong> en todos tus pedidos.
                 </span>
               ) : remainingForFree === 0 && cart.length > 0 ? (
                 <span className="font-medium">
-                  ¡Felicidades! Has desbloqueado <strong>envío gratis</strong>.
+                  ¡Felicidades! Has desbloqueado <strong className="text-[#F3D37A]">envío gratis</strong>.
                 </span>
               ) : (
                 <span>
                   Te faltan{' '}
-                  <strong className="tabular-nums">
+                  <strong className="tabular-nums text-[#F3D37A]">
                     {formatMoney(remainingForFree, settings.currency_symbol)}
                   </strong>{' '}
                   para envío gratis.
@@ -337,9 +336,9 @@ export const CartDrawer: React.FC = () => {
               )}
             </div>
             {threshold > 0 && (
-              <div className="mt-2 h-1.5 w-full bg-[#18181B]/10 rounded-full overflow-hidden">
+              <div className="mt-2 h-1.5 w-full bg-white/15 rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-[#9A7B36] transition-all duration-300"
+                  className="h-full bg-[#D4AF37] transition-all duration-300"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
@@ -350,60 +349,60 @@ export const CartDrawer: React.FC = () => {
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {confirmed ? (
-            <div className="bg-white border border-[#18181B]/10 rounded-lg p-6 text-center space-y-4">
-              <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />
+            <div className="crystal-card rounded-2xl p-6 text-center space-y-4">
+              <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
               <div>
-                <p className="text-xs uppercase tracking-widest text-[#9A7B36] font-semibold">
+                <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold">
                   Pedido y Factura Digital Emitida
                 </p>
-                <h3 className="font-serif text-2xl font-semibold text-[#18181B] mt-1">
+                <h3 className="font-serif text-2xl font-semibold text-white mt-1">
                   Código {confirmed.order.order_code}
                 </h3>
-                <p className="text-sm text-[#18181B]/70 mt-2">
+                <p className="text-sm text-white/75 mt-2">
                   Tu pedido y factura digital SENIAT han sido registrados en la plataforma.
                 </p>
               </div>
 
-              <div className="bg-[#FAF7F2] rounded-md p-4 text-left text-xs space-y-1.5 border border-[#18181B]/10">
+              <div className="bg-black/45 rounded-xl p-4 text-left text-xs space-y-1.5 border border-white/15">
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Factura Digital N°</span>
-                  <span className="font-mono font-bold text-[#18181B]">
+                  <span className="text-white/60">Factura Digital N°</span>
+                  <span className="font-mono font-bold text-white">
                     {confirmed.invoice.invoice_number}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Cliente / RIF</span>
-                  <span className="font-medium text-[#18181B]">
+                  <span className="text-white/60">Cliente / RIF</span>
+                  <span className="font-medium text-white">
                     {confirmed.order.customer_name} ({confirmed.invoice.customer_document})
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Método de Pago</span>
-                  <span className="font-medium text-[#18181B]">
+                  <span className="text-white/60">Método de Pago</span>
+                  <span className="font-medium text-white">
                     {confirmed.invoice.payment_method_label}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Código de Socio</span>
-                  <span className="font-mono font-semibold text-[#9A7B36]">
+                  <span className="text-white/60">Código de Socio</span>
+                  <span className="font-mono font-semibold text-[#F3D37A]">
                     {confirmed.order.partner_code || settings.partner_code}
                   </span>
                 </div>
-                <div className="flex justify-between pt-1 border-t border-[#18181B]/10">
-                  <span className="text-[#18181B]/60">Total ({settings.currency_symbol})</span>
-                  <span className="font-mono font-bold tabular-nums text-[#18181B]">
+                <div className="flex justify-between pt-1.5 border-t border-white/12">
+                  <span className="text-white/65">Total ({settings.currency_symbol})</span>
+                  <span className="font-mono font-bold tabular-nums text-white">
                     {formatMoney(confirmed.invoice.total_usd, settings.currency_symbol)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Equivalente BCV</span>
-                  <span className="font-mono font-semibold tabular-nums text-[#18181B]">
+                  <span className="text-white/65">Equivalente BCV</span>
+                  <span className="font-mono font-semibold tabular-nums text-white">
                     {formatVes(confirmed.invoice.total_usd, confirmed.invoice.bcv_rate)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-[#18181B]/60">Binance USDT (Bs.)</span>
-                  <span className="font-mono tabular-nums text-[#9A7B36]">
+                  <span className="text-white/65">Binance USDT (Bs.)</span>
+                  <span className="font-mono tabular-nums text-[#F3D37A]">
                     {formatVes(confirmed.invoice.total_usd, confirmed.invoice.binance_rate)}
                   </span>
                 </div>
@@ -413,9 +412,9 @@ export const CartDrawer: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSelectedInvoice(confirmed.invoice)}
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] transition-colors cursor-pointer"
+                  className="crystal-gold w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold transition-all cursor-pointer"
                 >
-                  <FileText className="w-4 h-4 text-[#C9A962]" />
+                  <FileText className="w-4 h-4" />
                   <span>Ver / Imprimir Factura Digital</span>
                 </button>
 
@@ -423,7 +422,7 @@ export const CartDrawer: React.FC = () => {
                   href={confirmed.whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-md bg-emerald-700 text-white text-sm font-semibold hover:bg-emerald-800 transition-colors"
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-emerald-700/90 border border-emerald-400/35 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors"
                 >
                   <span>Enviar Pedido por WhatsApp</span>
                   <ExternalLink className="w-4 h-4" />
@@ -432,7 +431,7 @@ export const CartDrawer: React.FC = () => {
                 <Link
                   to={`/seguir?code=${encodeURIComponent(confirmed.order.order_code)}`}
                   onClick={resetAndClose}
-                  className="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-md border border-[#18181B]/20 text-xs font-medium text-[#18181B] hover:bg-[#F3EDE2] transition-colors"
+                  className="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-white/20 bg-white/[0.08] text-xs font-medium text-white hover:border-[#D4AF37] transition-colors"
                 >
                   Seguir mi pedido ({confirmed.order.order_code})
                 </Link>
@@ -440,9 +439,9 @@ export const CartDrawer: React.FC = () => {
             </div>
           ) : cart.length === 0 ? (
             <div className="py-16 text-center space-y-3">
-              <ShoppingBag className="w-10 h-10 text-[#18181B]/25 mx-auto" />
-              <p className="font-serif text-xl text-[#18181B]">Tu carrito está vacío</p>
-              <p className="text-sm text-[#18181B]/60">
+              <ShoppingBag className="w-10 h-10 text-[#F3D37A]/50 mx-auto" />
+              <p className="font-serif text-xl text-white">Tu carrito está vacío</p>
+              <p className="text-sm text-white/65">
                 Explora nuestra colección de pelucas lace front, extensiones y accesorios para el cabello.
               </p>
             </div>
@@ -456,24 +455,24 @@ export const CartDrawer: React.FC = () => {
                   return (
                     <div
                       key={`${item.product.id}-${item.selectedColor}-${item.selectedSize}`}
-                      className="flex gap-3 p-3 bg-white border border-[#18181B]/10 rounded-lg"
+                      className="crystal-card flex gap-3 p-3 rounded-xl"
                     >
                       {img && (
                         <img
                           src={img}
                           alt={item.product.name}
                           referrerPolicy="no-referrer"
-                          className="w-20 h-20 rounded object-cover shrink-0 bg-[#F3EDE2]"
+                          className="w-20 h-20 rounded-lg object-cover shrink-0 bg-black/40"
                         />
                       )}
                       <div className="flex-1 min-w-0 flex flex-col justify-between">
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-[#18181B] truncate">
+                            <p className="text-sm font-medium text-white truncate">
                               {item.product.name}
                             </p>
                             {(item.selectedColor || item.selectedSize) && (
-                              <p className="text-xs text-[#18181B]/55 mt-0.5">
+                              <p className="text-xs text-white/60 mt-0.5">
                                 {[item.selectedColor, item.selectedSize].filter(Boolean).join(' · ')}
                               </p>
                             )}
@@ -488,14 +487,14 @@ export const CartDrawer: React.FC = () => {
                               )
                             }
                             aria-label="Eliminar producto"
-                            className="p-1 text-[#18181B]/40 hover:text-[#B91C1C] cursor-pointer"
+                            className="p-1 text-white/50 hover:text-[#FCA5A5] cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
 
                         <div className="flex items-center justify-between mt-2">
-                          <div className="inline-flex items-center border border-[#18181B]/15 rounded">
+                          <div className="inline-flex items-center border border-white/20 bg-black/45 rounded-lg">
                             <button
                               type="button"
                               onClick={() =>
@@ -507,11 +506,11 @@ export const CartDrawer: React.FC = () => {
                                 )
                               }
                               aria-label="Restar unidad"
-                              className="p-1.5 hover:bg-[#F3EDE2] cursor-pointer"
+                              className="p-1.5 text-white hover:bg-white/10 cursor-pointer"
                             >
                               <Minus className="w-3 h-3" />
                             </button>
-                            <span className="px-2.5 text-xs font-mono tabular-nums">
+                            <span className="px-2.5 text-xs font-mono tabular-nums text-white">
                               {item.quantity}
                             </span>
                             <button
@@ -525,13 +524,13 @@ export const CartDrawer: React.FC = () => {
                                 )
                               }
                               aria-label="Sumar unidad"
-                              className="p-1.5 hover:bg-[#F3EDE2] cursor-pointer"
+                              className="p-1.5 text-white hover:bg-white/10 cursor-pointer"
                             >
                               <Plus className="w-3 h-3" />
                             </button>
                           </div>
 
-                          <span className="text-sm font-semibold tabular-nums text-[#18181B]">
+                          <span className="text-sm font-semibold tabular-nums text-[#F3D37A]">
                             {formatMoney(unitPrice * item.quantity, settings.currency_symbol)}
                           </span>
                         </div>
@@ -543,19 +542,19 @@ export const CartDrawer: React.FC = () => {
 
               {/* Simple Checkout Form + Payment Methods */}
               <form id="checkout-form" onSubmit={handleSubmitOrder} className="space-y-3 pt-2">
-                <h3 className="font-serif text-lg font-semibold text-[#18181B]">
+                <h3 className="font-serif text-lg font-semibold text-white">
                   Datos para Factura Digital y Entrega
                 </h3>
 
                 {errorMsg && (
-                  <p className="text-xs text-[#B91C1C] bg-red-50 border border-red-200 rounded p-2.5">
+                  <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/45 border border-[#DC2626]/60 rounded-lg p-2.5">
                     {errorMsg}
                   </p>
                 )}
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
-                    <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    <label className="block text-xs font-medium text-white/75 mb-1">
                       Nombre / Razón Social *
                     </label>
                     <input
@@ -564,11 +563,11 @@ export const CartDrawer: React.FC = () => {
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="Ej. María Fernández"
-                      className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                      className="crystal-input w-full px-3 py-2 text-sm rounded-lg"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    <label className="block text-xs font-medium text-white/75 mb-1">
                       Cédula / RIF *
                     </label>
                     <input
@@ -577,13 +576,13 @@ export const CartDrawer: React.FC = () => {
                       value={customerDocument}
                       onChange={(e) => setCustomerDocument(e.target.value)}
                       placeholder="Ej. V-19482310"
-                      className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                      className="crystal-input w-full px-3 py-2 text-sm font-mono rounded-lg"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  <label className="block text-xs font-medium text-white/75 mb-1">
                     Teléfono / WhatsApp *
                   </label>
                   <input
@@ -592,12 +591,12 @@ export const CartDrawer: React.FC = () => {
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     placeholder="Ej. 0424-5088648"
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                    className="crystal-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  <label className="block text-xs font-medium text-white/75 mb-1">
                     Dirección fiscal / entrega *
                   </label>
                   <input
@@ -606,19 +605,19 @@ export const CartDrawer: React.FC = () => {
                     value={customerAddress}
                     onChange={(e) => setCustomerAddress(e.target.value)}
                     placeholder="Ciudad, urbanización, calle y referencia"
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                    className="crystal-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
 
                 {/* Admin-Configured Payment Methods Selector */}
                 <div className="pt-2 space-y-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-[#18181B]">
-                    <CreditCard className="w-4 h-4 text-[#9A7B36]" />
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                    <CreditCard className="w-4 h-4 text-[#F3D37A]" />
                     <span>Método de Pago *</span>
                   </div>
                   {activePaymentMethods.length === 0 ? (
-                    <div className="p-3 rounded-md border border-amber-300 bg-amber-50 text-xs text-amber-900 space-y-1">
-                      <p className="font-semibold">
+                    <div className="p-3 rounded-xl border border-[#D4AF37]/40 bg-[#7F1D1D]/25 text-xs text-white/90 space-y-1">
+                      <p className="font-semibold text-[#F3D37A]">
                         No hay métodos de pago activos en este momento.
                       </p>
                       <p>
@@ -626,7 +625,7 @@ export const CartDrawer: React.FC = () => {
                         <Link
                           to="/admin"
                           onClick={resetAndClose}
-                          className="underline font-semibold"
+                          className="underline font-semibold text-[#F3D37A]"
                         >
                           Panel Admin
                         </Link>{' '}
@@ -646,10 +645,10 @@ export const CartDrawer: React.FC = () => {
                         return (
                           <label
                             key={method.id}
-                            className={`block p-2.5 rounded-md border text-xs cursor-pointer transition-colors ${
+                            className={`block p-3 rounded-xl border text-xs cursor-pointer transition-colors ${
                               active
-                                ? 'border-[#18181B] bg-white shadow-xs'
-                                : 'border-[#18181B]/15 bg-white/60 hover:bg-white'
+                                ? 'border-[#D4AF37] bg-[#7F1D1D]/30 shadow-xs'
+                                : 'border-white/15 bg-white/[0.06] hover:bg-white/[0.1]'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
@@ -659,23 +658,23 @@ export const CartDrawer: React.FC = () => {
                                   name="paymentMethod"
                                   checked={active}
                                   onChange={() => setPaymentMethod(method.id)}
-                                  className="accent-[#18181B]"
+                                  className="accent-[#D4AF37]"
                                 />
-                                <span className="font-semibold text-[#18181B]">{method.name}</span>
+                                <span className="font-semibold text-white">{method.name}</span>
                               </div>
                               <div className="flex items-center gap-1.5">
-                                <span className="text-[10px] font-mono text-[#18181B]/55">
+                                <span className="text-[10px] font-mono text-white/60">
                                   {modeLabel}
                                 </span>
                                 {method.apply_igtf && settings.enable_igtf && (
-                                  <span className="text-[10px] font-mono text-[#9A7B36]">
+                                  <span className="text-[10px] font-mono text-[#F3D37A]">
                                     +{settings.igtf_percent}% IGTF
                                   </span>
                                 )}
                               </div>
                             </div>
                             {active && method.details && (
-                              <p className="mt-1.5 pl-5 text-[11px] text-[#18181B]/70 leading-snug">
+                              <p className="mt-1.5 pl-5 text-[11px] text-white/75 leading-snug">
                                 {method.details}
                               </p>
                             )}
@@ -687,7 +686,7 @@ export const CartDrawer: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  <label className="block text-xs font-medium text-white/75 mb-1">
                     N° de Referencia / Comprobante (opcional si pagas al recibir)
                   </label>
                   <input
@@ -695,12 +694,12 @@ export const CartDrawer: React.FC = () => {
                     value={paymentReference}
                     onChange={(e) => setPaymentReference(e.target.value)}
                     placeholder="Ej. últimos 6 dígitos o ID Binance"
-                    className="w-full px-3 py-2 text-sm font-mono bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                    className="crystal-input w-full px-3 py-2 text-sm font-mono rounded-lg"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  <label className="block text-xs font-medium text-white/75 mb-1">
                     Notas del pedido (opcional)
                   </label>
                   <textarea
@@ -708,25 +707,25 @@ export const CartDrawer: React.FC = () => {
                     value={customerNotes}
                     onChange={(e) => setCustomerNotes(e.target.value)}
                     placeholder="Horario preferido, empaque de regalo, etc."
-                    className="w-full px-3 py-2 text-sm bg-white border border-[#18181B]/20 rounded-md focus:outline-none focus:border-[#9A7B36]"
+                    className="crystal-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
 
                 {authSession && (
-                  <label className="flex items-start gap-2 text-xs text-[#18181B]/80 cursor-pointer pt-1">
+                  <label className="flex items-start gap-2 text-xs text-white/80 cursor-pointer pt-1">
                     <input
                       type="checkbox"
                       checked={saveProfileOnCheckout}
                       onChange={(e) => setSaveProfileOnCheckout(e.target.checked)}
-                      className="mt-0.5 accent-[#18181B]"
+                      className="mt-0.5 accent-[#D4AF37]"
                     />
                     <span>Guardar estos datos de contacto y entrega en Mi Cuenta Yunzan</span>
                   </label>
                 )}
 
                 {turnstileActive && (
-                  <div className="p-3 rounded-md border border-[#18181B]/15 bg-white space-y-2">
-                    <p className="text-xs font-semibold text-[#18181B]">
+                  <div className="p-3 rounded-xl border border-white/15 bg-black/45 space-y-2">
+                    <p className="text-xs font-semibold text-white">
                       Verificación de seguridad (Cloudflare Turnstile)
                     </p>
                     <TurnstileWidget
@@ -752,7 +751,7 @@ export const CartDrawer: React.FC = () => {
                         id="turnstile-status-msg"
                         role="status"
                         aria-live="polite"
-                        className="text-xs text-[#18181B]/80 font-medium"
+                        className="text-xs text-white/85 font-medium"
                       >
                         {turnstileStatus}
                       </p>
@@ -766,23 +765,23 @@ export const CartDrawer: React.FC = () => {
 
         {/* Footer Totals */}
         {!confirmed && cart.length > 0 && (
-          <div className="p-5 border-t border-[#18181B]/10 bg-white space-y-3">
+          <div className="p-5 border-t border-white/15 bg-black/50 space-y-3">
             <div className="space-y-1 text-xs">
               {crmDiscountSavedUsd > 0 && (
-                <div className="flex justify-between text-emerald-700 font-medium">
+                <div className="flex justify-between text-emerald-300 font-medium">
                   <span>Beneficio CRM Verificado (-{crmDiscountPct}%)</span>
                   <span className="font-mono tabular-nums">
                     -{formatMoney(crmDiscountSavedUsd, settings.currency_symbol)}
                   </span>
                 </div>
               )}
-              <div className="flex justify-between text-[#18181B]/70">
+              <div className="flex justify-between text-white/70">
                 <span>Base Imponible + IVA ({settings.iva_percent}%)</span>
                 <span className="font-mono tabular-nums">
                   {formatMoney(subtotal, settings.currency_symbol)}
                 </span>
               </div>
-              <div className="flex justify-between text-[#18181B]/70">
+              <div className="flex justify-between text-white/70">
                 <span>Envío</span>
                 <span className="font-mono tabular-nums">
                   {shippingCost === 0
@@ -791,26 +790,26 @@ export const CartDrawer: React.FC = () => {
                 </span>
               </div>
               {fiscal.igtfAmountUsd > 0 && (
-                <div className="flex justify-between text-[#9A7B36] font-medium">
+                <div className="flex justify-between text-[#F3D37A] font-medium">
                   <span>IGTF ({settings.igtf_percent}% divisas)</span>
                   <span className="font-mono tabular-nums">
                     {formatMoney(fiscal.igtfAmountUsd, settings.currency_symbol)}
                   </span>
                 </div>
               )}
-              <div className="flex justify-between font-semibold text-base text-[#18181B] pt-1.5 border-t border-[#18181B]/10">
+              <div className="flex justify-between font-semibold text-base text-white pt-1.5 border-t border-white/12">
                 <span>Total</span>
                 <span className="font-mono tabular-nums">
                   {formatMoney(fiscal.totalUsd, settings.currency_symbol)}
                 </span>
               </div>
-              <div className="flex justify-between text-[#18181B]/80">
+              <div className="flex justify-between text-white/85">
                 <span>Equivalente BCV ({activeBcvRate.toFixed(2)} Bs/$)</span>
                 <span className="font-mono font-semibold tabular-nums">
                   {formatVes(fiscal.totalUsd, activeBcvRate)}
                 </span>
               </div>
-              <div className="flex justify-between text-[#9A7B36]">
+              <div className="flex justify-between text-[#F3D37A]">
                 <span>Binance ({formatUsdt(fiscal.totalUsd)})</span>
                 <span className="font-mono font-semibold tabular-nums">
                   {formatVes(fiscal.totalUsd, activeBinanceRate)}
@@ -822,7 +821,7 @@ export const CartDrawer: React.FC = () => {
               type="submit"
               form="checkout-form"
               disabled={submitting || activePaymentMethods.length === 0}
-              className="w-full py-3 px-4 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] disabled:opacity-50 transition-colors cursor-pointer"
+              className="crystal-crimson w-full py-3 px-4 rounded-lg text-white text-sm font-semibold disabled:opacity-50 transition-all cursor-pointer"
             >
               {submitting
                 ? turnstileActive

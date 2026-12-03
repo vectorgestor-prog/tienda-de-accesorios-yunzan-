@@ -44,7 +44,7 @@ const StoreHQMarker: React.FC<HQMarkerProps> = ({ lat, lng, storeName, address, 
         title={storeName}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <Pin background="#18181B" borderColor="#C9A962" glyphColor="#C9A962" scale={1.2} />
+        <Pin background="#991B1B" borderColor="#D4AF37" glyphColor="#FFFFFF" scale={1.2} />
       </AdvancedMarker>
 
       {open && marker && (
@@ -52,7 +52,7 @@ const StoreHQMarker: React.FC<HQMarkerProps> = ({ lat, lng, storeName, address, 
           <div className="p-1 text-[#18181B]">
             <p className="font-serif font-bold text-sm">{storeName}</p>
             <p className="text-xs text-[#18181B]/75 mt-1">{address}</p>
-            <p className="text-[11px] text-[#9A7B36] mt-1 font-medium">{hours}</p>
+            <p className="text-[11px] text-[#991B1B] mt-1 font-medium">{hours}</p>
           </div>
         </InfoWindow>
       )}
@@ -82,11 +82,11 @@ export const StoreLocationPreviewMap: React.FC<StoreLocationPreviewMapProps> = (
 
   if (!MAPS_API_KEY) {
     return (
-      <div className="rounded-lg border border-dashed border-[#18181B]/20 bg-[#FAF7F2] p-4 text-xs text-[#18181B]/70 flex items-center justify-between gap-3">
+      <div className="rounded-xl border border-dashed border-white/25 bg-black/40 backdrop-blur-md p-4 text-xs text-white/75 flex items-center justify-between gap-3">
         <span>
           Vista previa del mapa disponible al configurar la clave de Google Maps Platform.
         </span>
-        <span className="font-mono text-[11px] shrink-0">
+        <span className="font-mono text-[11px] text-[#F3D37A] shrink-0">
           {safeLat.toFixed(5)}, {safeLng.toFixed(5)}
         </span>
       </div>
@@ -94,7 +94,7 @@ export const StoreLocationPreviewMap: React.FC<StoreLocationPreviewMapProps> = (
   }
 
   return (
-    <div className="rounded-lg overflow-hidden border border-[#18181B]/15 bg-[#F3EDE2] h-[250px] w-full">
+    <div className="rounded-xl overflow-hidden border border-white/20 bg-black/50 h-[250px] w-full">
       <GoogleMap
         mapId="DEMO_MAP_ID"
         defaultCenter={{ lat: safeLat, lng: safeLng }}
@@ -175,31 +175,31 @@ export const StoreLocationMap: React.FC = () => {
     <section id="ubicacion" className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left: HQ Address Card */}
-        <div className="lg:col-span-5 bg-[#18181B] text-[#FAF7F2] rounded-xl p-7 sm:p-9 flex flex-col justify-between">
+        <div className="lg:col-span-5 crystal-dark text-white rounded-2xl p-7 sm:p-9 flex flex-col justify-between">
           <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-[#C9A962]">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
               Sede Principal Yunzan
             </p>
-            <h2 className="font-serif text-3xl font-semibold mt-2 text-balance">
+            <h2 className="font-serif text-3xl font-semibold mt-2 text-balance text-white">
               Visita Nuestro Showroom y Sede Mayorista
             </h2>
-            <p className="mt-3 text-sm text-[#FAF7F2]/75 leading-relaxed">
+            <p className="mt-3 text-sm text-white/75 leading-relaxed">
               Conoce nuestras piezas en persona, retira tus pedidos sin costo de envío o coordina
               despachos al mayor directamente en nuestra sede física.
             </p>
 
-            <div className="mt-6 space-y-4 pt-6 border-t border-[#FAF7F2]/15 text-sm">
+            <div className="mt-6 space-y-4 pt-6 border-t border-white/15 text-sm">
               <div className="flex items-start gap-3">
-                <MapPin className="w-4 h-4 text-[#C9A962] mt-0.5 shrink-0" />
-                <span>{settings.store_address}</span>
+                <MapPin className="w-4 h-4 text-[#F3D37A] mt-0.5 shrink-0" />
+                <span className="text-white/90">{settings.store_address}</span>
               </div>
               <div className="flex items-start gap-3">
-                <Clock className="w-4 h-4 text-[#C9A962] mt-0.5 shrink-0" />
-                <span>{settings.store_hours}</span>
+                <Clock className="w-4 h-4 text-[#F3D37A] mt-0.5 shrink-0" />
+                <span className="text-white/90">{settings.store_hours}</span>
               </div>
               <div className="flex items-start gap-3">
-                <Navigation className="w-4 h-4 text-[#C9A962] mt-0.5 shrink-0" />
-                <span className="font-mono text-xs tabular-nums text-[#FAF7F2]/70">
+                <Navigation className="w-4 h-4 text-[#F3D37A] mt-0.5 shrink-0" />
+                <span className="font-mono text-xs tabular-nums text-white/70">
                   GPS: {position.lat.toFixed(5)}, {position.lng.toFixed(5)}
                 </span>
               </div>
@@ -212,7 +212,7 @@ export const StoreLocationMap: React.FC = () => {
                 href={directionsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-md bg-[#C9A962] text-[#18181B] text-sm font-semibold hover:bg-[#d8b973] transition-colors"
+                className="crystal-gold inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-all"
               >
                 <span>Cómo llegar en Google Maps</span>
                 <ExternalLink className="w-4 h-4" />
@@ -223,21 +223,21 @@ export const StoreLocationMap: React.FC = () => {
                   type="button"
                   disabled={updatingLoc}
                   onClick={() => void handleUseMyLocationForStore()}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-md border border-[#C9A962]/60 text-xs font-semibold text-[#FAF7F2] hover:bg-[#FAF7F2]/10 disabled:opacity-60 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-white/25 bg-white/10 text-xs font-semibold text-white hover:border-[#D4AF37] disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  <LocateFixed className={`w-4 h-4 text-[#C9A962] ${updatingLoc ? 'animate-pulse' : ''}`} />
+                  <LocateFixed className={`w-4 h-4 text-[#F3D37A] ${updatingLoc ? 'animate-pulse' : ''}`} />
                   <span>{updatingLoc ? 'Ubicando...' : 'Usar mi ubicación actual'}</span>
                 </button>
               )}
             </div>
 
             {locFeedback && <p className="text-xs text-emerald-300">{locFeedback}</p>}
-            {locError && <p className="text-xs text-red-300">{locError}</p>}
+            {locError && <p className="text-xs text-[#FCA5A5]">{locError}</p>}
           </div>
         </div>
 
         {/* Right: Interactive Google Map */}
-        <div className="lg:col-span-7 rounded-xl overflow-hidden border border-[#18181B]/15 bg-[#F3EDE2] min-h-[380px] h-[380px] lg:h-auto">
+        <div className="lg:col-span-7 crystal-panel rounded-2xl overflow-hidden min-h-[380px] h-[380px] lg:h-auto">
           {MAPS_API_KEY ? (
             <GoogleMap
               mapId="DEMO_MAP_ID"
@@ -258,19 +258,19 @@ export const StoreLocationMap: React.FC = () => {
             </GoogleMap>
           ) : (
             <div className="w-full h-full min-h-[380px] flex flex-col items-center justify-center p-8 text-center">
-              <MapPin className="w-10 h-10 text-[#9A7B36] mb-3" />
-              <p className="font-serif text-xl font-semibold text-[#18181B]">
+              <MapPin className="w-10 h-10 text-[#F3D37A] mb-3" />
+              <p className="font-serif text-xl font-semibold text-white">
                 Sede {settings.store_name}
               </p>
-              <p className="text-sm text-[#18181B]/70 max-w-md mt-2">{settings.store_address}</p>
+              <p className="text-sm text-white/75 max-w-md mt-2">{settings.store_address}</p>
               <a
                 href={directionsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-medium"
+                className="crystal-crimson mt-4 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-white text-xs font-semibold"
               >
                 Abrir ubicación en Google Maps
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5 text-[#F3D37A]" />
               </a>
             </div>
           )}

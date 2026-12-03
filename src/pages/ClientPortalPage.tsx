@@ -42,22 +42,22 @@ const KYC_LABELS: Record<KYCStatus, { label: string; desc: string; colorClass: s
   unsubmitted: {
     label: 'Sin verificar',
     desc: 'Completa tus datos de contacto, documento de identidad y selfie para activar beneficios mayoristas y despacho prioritario.',
-    colorClass: 'text-[#18181B]/70',
+    colorClass: 'text-white/80',
   },
   pending: {
     label: 'En revisión KYC',
     desc: 'Nuestro equipo está validando tus documentos. Recibirás confirmación muy pronto.',
-    colorClass: 'text-amber-700',
+    colorClass: 'text-[#F3D37A]',
   },
   verified: {
     label: 'Identidad Verificada (KYC)',
     desc: 'Tu cuenta CRM está verificada para compras al detal, mayoristas y atención prioritaria.',
-    colorClass: 'text-emerald-700',
+    colorClass: 'text-emerald-300',
   },
   rejected: {
     label: 'Requiere corrección',
     desc: 'Por favor actualiza los datos indicados y vuelve a cargar imágenes legibles de tu documento.',
-    colorClass: 'text-[#B91C1C]',
+    colorClass: 'text-[#FCA5A5]',
   },
 };
 
@@ -273,23 +273,23 @@ export const ClientPortalPage: React.FC = () => {
 
   if (!authSession) {
     return (
-      <div className="max-w-lg mx-auto px-4 sm:px-6 py-12">
-        <div className="bg-white border border-[#18181B]/10 rounded-xl p-7 sm:p-9 shadow-xs space-y-5">
+      <div className="max-w-lg mx-auto px-4 sm:px-6 py-12 text-white">
+        <div className="crystal-dark rounded-2xl p-7 sm:p-9 space-y-5">
           <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-[#9A7B36]">
+            <p className="text-xs font-medium uppercase tracking-widest text-[#F3D37A]">
               Portal de Clientes CRM & KYC
             </p>
-            <h1 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
+            <h1 className="font-serif text-3xl font-semibold text-white mt-1">
               Mi Cuenta Yunzan
             </h1>
-            <p className="text-sm text-[#18181B]/70 mt-2">
+            <p className="text-sm text-white/75 mt-2">
               Accede con tu cuenta de Google para gestionar tus direcciones, verificar tu identidad
               (KYC), ver tus facturas digitales y revisar tus pedidos.
             </p>
           </div>
 
           {authError && (
-            <div className="p-3 rounded-md bg-red-50 border border-red-200 text-xs text-[#B91C1C]">
+            <div className="p-3 rounded-lg bg-[#7F1D1D]/45 border border-[#DC2626]/60 text-xs text-[#FCA5A5]">
               {authError}
             </div>
           )}
@@ -298,12 +298,12 @@ export const ClientPortalPage: React.FC = () => {
             type="button"
             disabled={authBusy}
             onClick={handleGoogleSignIn}
-            className="w-full py-3.5 px-4 rounded-md bg-[#18181B] text-[#FAF7F2] text-sm font-semibold hover:bg-[#9A7B36] disabled:opacity-50 transition-colors cursor-pointer"
+            className="w-full py-3.5 px-4 rounded-lg crystal-crimson text-white text-sm font-semibold disabled:opacity-50 transition-all cursor-pointer"
           >
             {authBusy ? 'Conectando...' : 'Continuar con Google'}
           </button>
 
-          <p className="text-xs text-[#18181B]/60 text-center">
+          <p className="text-xs text-white/60 text-center">
             También puedes comprar directamente desde el carrito y confirmar por WhatsApp sin crear cuenta.
           </p>
         </div>
@@ -335,19 +335,19 @@ export const ClientPortalPage: React.FC = () => {
   const safeSelfiePreview = sanitizeUrl(selfiePreview);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8 text-white">
       {/* Header Bar */}
-      <div className="bg-[#18181B] text-[#FAF7F2] rounded-xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <div className="crystal-dark border-[#D4AF37]/35 rounded-2xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div>
-          <p className="text-xs uppercase tracking-widest text-[#C9A962]">
+          <p className="text-xs uppercase tracking-widest text-[#F3D37A]">
             Panel Personalizado de Cliente
           </p>
-          <h1 className="font-serif text-3xl font-semibold mt-1">
+          <h1 className="font-serif text-3xl font-semibold text-white mt-1">
             Hola, {myCrm?.full_name || authSession.fullName}
           </h1>
-          <p className="text-xs text-[#FAF7F2]/70 mt-1">
+          <p className="text-xs text-white/75 mt-1">
             {authSession.email} · Segmento:{' '}
-            <strong className="text-[#C9A962]">{myCrm?.segment || 'Minorista'}</strong>
+            <strong className="text-[#F3D37A]">{myCrm?.segment || 'Minorista'}</strong>
             {myCrm && myCrm.discount_percent > 0 && (
               <> · Descuento asignado: {myCrm.discount_percent}%</>
             )}
@@ -357,7 +357,7 @@ export const ClientPortalPage: React.FC = () => {
         <button
           type="button"
           onClick={logout}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-[#FAF7F2]/25 text-xs font-medium hover:border-[#C9A962] hover:text-[#C9A962] self-start md:self-auto cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 border border-white/25 text-xs font-medium text-white hover:border-[#D4AF37] hover:text-[#F3D37A] self-start md:self-auto cursor-pointer transition-colors"
         >
           <LogOut className="w-4 h-4" />
           Cerrar Sesión
@@ -365,22 +365,22 @@ export const ClientPortalPage: React.FC = () => {
       </div>
 
       {/* KYC Status Banner */}
-      <div className="bg-white border border-[#18181B]/10 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="crystal-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           {kycStatus === 'verified' ? (
-            <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-6 h-6 text-emerald-300 shrink-0 mt-0.5" />
           ) : kycStatus === 'pending' ? (
-            <Clock className="w-6 h-6 text-amber-600 shrink-0 mt-0.5" />
+            <Clock className="w-6 h-6 text-[#F3D37A] shrink-0 mt-0.5" />
           ) : kycStatus === 'rejected' ? (
-            <AlertCircle className="w-6 h-6 text-[#B91C1C] shrink-0 mt-0.5" />
+            <AlertCircle className="w-6 h-6 text-[#FCA5A5] shrink-0 mt-0.5" />
           ) : (
-            <Shield className="w-6 h-6 text-[#9A7B36] shrink-0 mt-0.5" />
+            <Shield className="w-6 h-6 text-[#F3D37A] shrink-0 mt-0.5" />
           )}
           <div>
             <p className={`text-sm font-semibold ${kycInfo.colorClass}`}>{kycInfo.label}</p>
-            <p className="text-xs text-[#18181B]/70 mt-0.5">{kycInfo.desc}</p>
+            <p className="text-xs text-white/70 mt-0.5">{kycInfo.desc}</p>
             {kycStatus === 'pending' && myCrm?.kyc_submitted_at && (
-              <p className="text-[11px] text-[#18181B]/60 mt-1">
+              <p className="text-[11px] text-white/60 mt-1">
                 Enviado el{' '}
                 {new Date(myCrm.kyc_submitted_at).toLocaleDateString('es-VE', {
                   dateStyle: 'medium',
@@ -388,7 +388,7 @@ export const ClientPortalPage: React.FC = () => {
               </p>
             )}
             {kycStatus === 'verified' && myCrm?.kyc_verified_at && (
-              <p className="text-[11px] text-emerald-700 mt-1">
+              <p className="text-[11px] text-emerald-300 mt-1">
                 Verificado el{' '}
                 {new Date(myCrm.kyc_verified_at).toLocaleDateString('es-VE', {
                   dateStyle: 'medium',
@@ -396,7 +396,7 @@ export const ClientPortalPage: React.FC = () => {
               </p>
             )}
             {kycStatus === 'rejected' && myCrm?.kyc_rejection_reason && (
-              <p className="text-xs text-[#B91C1C] mt-1 font-medium">
+              <p className="text-xs text-[#FCA5A5] mt-1 font-medium">
                 Motivo: {myCrm.kyc_rejection_reason}
               </p>
             )}
@@ -405,8 +405,8 @@ export const ClientPortalPage: React.FC = () => {
 
         {myCrm && myCrm.credit_limit > 0 && (
           <div className="text-left sm:text-right shrink-0">
-            <p className="text-xs text-[#18181B]/60">Cupo Mayorista Aprobado</p>
-            <p className="font-mono text-lg font-bold tabular-nums text-[#18181B]">
+            <p className="text-xs text-white/60">Cupo Mayorista Aprobado</p>
+            <p className="font-mono text-lg font-bold tabular-nums text-[#F3D37A]">
               {formatMoney(myCrm.credit_limit, settings.currency_symbol)}
             </p>
           </div>
@@ -415,16 +415,16 @@ export const ClientPortalPage: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left: CRM Profile + KYC Upload */}
-        <div className="lg:col-span-7 bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-5">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#18181B]/10">
+        <div className="lg:col-span-7 crystal-panel rounded-xl p-6 space-y-5">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/15">
             <div className="flex items-center gap-2">
-              <UserCheck className="w-5 h-5 text-[#9A7B36]" />
-              <h2 className="font-serif text-xl font-semibold text-[#18181B]">
+              <UserCheck className="w-5 h-5 text-[#F3D37A]" />
+              <h2 className="font-serif text-xl font-semibold text-white">
                 Datos CRM y Verificación KYC
               </h2>
             </div>
             {isKycVerified && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-950/60 text-emerald-200 border border-emerald-500/40 text-[11px] font-semibold">
                 <Lock className="w-3 h-3" />
                 Identidad Bloqueada
               </span>
@@ -432,7 +432,7 @@ export const ClientPortalPage: React.FC = () => {
           </div>
 
           {isKycVerified && (
-            <div className="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900">
+            <div className="p-3 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200">
               Tus documentos de identidad verificados permanecen protegidos y bloqueados contra alteraciones.
               Puedes actualizar libremente tus datos de contacto y dirección de entrega.
             </div>
@@ -440,7 +440,7 @@ export const ClientPortalPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+              <label className="block text-xs font-medium text-white/80 mb-1">
                 Nombre completo *
               </label>
               <input
@@ -448,12 +448,12 @@ export const ClientPortalPage: React.FC = () => {
                 maxLength={160}
                 value={crmForm.full_name}
                 onChange={(e) => updateCrmField('full_name', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                className="w-full px-3 py-2 text-sm crystal-input rounded-md"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+              <label className="block text-xs font-medium text-white/80 mb-1">
                 Empresa / Comercio (opcional)
               </label>
               <input
@@ -461,12 +461,12 @@ export const ClientPortalPage: React.FC = () => {
                 maxLength={160}
                 value={crmForm.business_name}
                 onChange={(e) => updateCrmField('business_name', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                className="w-full px-3 py-2 text-sm crystal-input rounded-md"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+              <label className="block text-xs font-medium text-white/80 mb-1">
                 Tipo de Documento
               </label>
               <select
@@ -475,7 +475,7 @@ export const ClientPortalPage: React.FC = () => {
                 onChange={(e) =>
                   updateCrmField('document_type', e.target.value as 'V' | 'E' | 'J' | 'Pasaporte')
                 }
-                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full px-3 py-2 text-sm crystal-input rounded-md disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <option value="V">Cédula (V)</option>
                 <option value="E">Extranjero (E)</option>
@@ -485,7 +485,7 @@ export const ClientPortalPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+              <label className="block text-xs font-medium text-white/80 mb-1">
                 Número de Documento
               </label>
               <input
@@ -495,12 +495,12 @@ export const ClientPortalPage: React.FC = () => {
                 value={crmForm.document_number}
                 onChange={(e) => updateCrmField('document_number', e.target.value.replace(/\s+/g, ''))}
                 placeholder="Ej. 19.482.310"
-                className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md disabled:opacity-60 disabled:cursor-not-allowed"
+                className="w-full px-3 py-2 text-sm font-mono crystal-input rounded-md disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+              <label className="block text-xs font-medium text-white/80 mb-1">
                 Teléfono / WhatsApp
               </label>
               <input
@@ -509,24 +509,24 @@ export const ClientPortalPage: React.FC = () => {
                 value={crmForm.phone}
                 onChange={(e) => updateCrmField('phone', e.target.value)}
                 placeholder="Ej. 0424-0000000"
-                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                className="w-full px-3 py-2 text-sm crystal-input rounded-md"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">Ciudad</label>
+              <label className="block text-xs font-medium text-white/80 mb-1">Ciudad</label>
               <input
                 type="text"
                 maxLength={100}
                 value={crmForm.city}
                 onChange={(e) => updateCrmField('city', e.target.value)}
                 placeholder="Ej. Caracas"
-                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                className="w-full px-3 py-2 text-sm crystal-input rounded-md"
               />
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+              <label className="block text-xs font-medium text-white/80 mb-1">
                 Dirección de entrega predeterminada
               </label>
               <input
@@ -534,16 +534,16 @@ export const ClientPortalPage: React.FC = () => {
                 maxLength={400}
                 value={crmForm.address}
                 onChange={(e) => updateCrmField('address', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                className="w-full px-3 py-2 text-sm crystal-input rounded-md"
               />
             </div>
           </div>
 
           {/* KYC Upload Slots (WebP max 800px) */}
-          <div className="pt-4 border-t border-[#18181B]/10 space-y-3">
+          <div className="pt-4 border-t border-white/15 space-y-3">
             <div className="flex items-center gap-2">
-              <FileCheck2 className="w-4 h-4 text-[#9A7B36]" />
-              <h3 className="text-sm font-semibold text-[#18181B]">
+              <FileCheck2 className="w-4 h-4 text-[#F3D37A]" />
+              <h3 className="text-sm font-semibold text-white">
                 Documentos KYC (compresión automática a WebP)
               </h3>
             </div>
@@ -551,10 +551,10 @@ export const ClientPortalPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
                 <label
-                  className={`block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center bg-[#FAF7F2] ${
+                  className={`block border border-dashed border-[#D4AF37]/40 rounded-lg p-4 text-center bg-black/35 ${
                     isKycVerified || uploadingField !== null
                       ? 'opacity-75 cursor-not-allowed'
-                      : 'cursor-pointer hover:border-[#C9A962]'
+                      : 'cursor-pointer hover:border-[#F3D37A]'
                   }`}
                 >
                   <input
@@ -571,12 +571,12 @@ export const ClientPortalPage: React.FC = () => {
                     <img
                       src={safeIdPreview}
                       alt="Documento de identidad"
-                      className="w-full h-28 object-cover rounded mb-2"
+                      className="w-full h-28 object-cover rounded mb-2 border border-white/15"
                     />
                   ) : (
-                    <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
+                    <Upload className="w-6 h-6 text-[#F3D37A] mx-auto mb-2" />
                   )}
-                  <span className="text-xs font-medium text-[#18181B]">
+                  <span className="text-xs font-medium text-white">
                     {uploadingField === 'front' ? 'Optimizando imagen...' : 'Cédula / RIF Frontal'}
                   </span>
                 </label>
@@ -585,7 +585,7 @@ export const ClientPortalPage: React.FC = () => {
                     type="button"
                     disabled={uploadingField !== null}
                     onClick={() => handleClearKycImage('kyc_id_front_path')}
-                    className="text-[11px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
+                    className="text-[11px] font-medium text-[#FCA5A5] hover:underline cursor-pointer"
                   >
                     Quitar foto frontal
                   </button>
@@ -594,10 +594,10 @@ export const ClientPortalPage: React.FC = () => {
 
               <div className="space-y-1.5">
                 <label
-                  className={`block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center bg-[#FAF7F2] ${
+                  className={`block border border-dashed border-[#D4AF37]/40 rounded-lg p-4 text-center bg-black/35 ${
                     isKycVerified || uploadingField !== null
                       ? 'opacity-75 cursor-not-allowed'
-                      : 'cursor-pointer hover:border-[#C9A962]'
+                      : 'cursor-pointer hover:border-[#F3D37A]'
                   }`}
                 >
                   <input
@@ -614,12 +614,12 @@ export const ClientPortalPage: React.FC = () => {
                     <img
                       src={safeSelfiePreview}
                       alt="Selfie con documento"
-                      className="w-full h-28 object-cover rounded mb-2"
+                      className="w-full h-28 object-cover rounded mb-2 border border-white/15"
                     />
                   ) : (
-                    <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
+                    <Upload className="w-6 h-6 text-[#F3D37A] mx-auto mb-2" />
                   )}
-                  <span className="text-xs font-medium text-[#18181B]">
+                  <span className="text-xs font-medium text-white">
                     {uploadingField === 'selfie'
                       ? 'Optimizando imagen...'
                       : 'Selfie o Comprobante Comercial'}
@@ -630,7 +630,7 @@ export const ClientPortalPage: React.FC = () => {
                     type="button"
                     disabled={uploadingField !== null}
                     onClick={() => handleClearKycImage('kyc_selfie_path')}
-                    className="text-[11px] font-medium text-[#B91C1C] hover:underline cursor-pointer"
+                    className="text-[11px] font-medium text-[#FCA5A5] hover:underline cursor-pointer"
                   >
                     Quitar selfie / comprobante
                   </button>
@@ -639,8 +639,8 @@ export const ClientPortalPage: React.FC = () => {
             </div>
 
             {!isKycVerified && (
-              <div className="p-3 rounded-lg bg-[#FAF7F2] border border-[#18181B]/10">
-                <p className="text-[11px] font-semibold text-[#18181B]/75 mb-1.5">
+              <div className="p-3 rounded-lg bg-black/35 border border-white/15">
+                <p className="text-[11px] font-semibold text-[#F3D37A] mb-1.5">
                   Requisitos para verificación KYC:
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
@@ -648,7 +648,7 @@ export const ClientPortalPage: React.FC = () => {
                     <span
                       key={check.label}
                       className={`text-[11px] flex items-center gap-1.5 ${
-                        check.ok ? 'text-emerald-700 font-medium' : 'text-[#18181B]/55'
+                        check.ok ? 'text-emerald-300 font-medium' : 'text-white/55'
                       }`}
                     >
                       <span>{check.ok ? '✓' : '○'}</span>
@@ -660,15 +660,15 @@ export const ClientPortalPage: React.FC = () => {
             )}
 
             {compressionNote && (
-              <p className="text-xs font-mono text-emerald-700">{compressionNote}</p>
+              <p className="text-xs font-mono text-emerald-300">{compressionNote}</p>
             )}
             {savingError && (
-              <p className="text-xs font-medium text-[#B91C1C] bg-red-50 p-2.5 rounded border border-red-200">
+              <p className="text-xs font-medium text-[#FCA5A5] bg-[#7F1D1D]/45 p-2.5 rounded border border-[#DC2626]/60">
                 {savingError}
               </p>
             )}
             {savingMsg && (
-              <p className="text-xs font-medium text-emerald-800 bg-emerald-50 p-2.5 rounded border border-emerald-200">
+              <p className="text-xs font-medium text-emerald-200 bg-emerald-950/60 p-2.5 rounded border border-emerald-500/40">
                 {savingMsg}
               </p>
             )}
@@ -679,7 +679,7 @@ export const ClientPortalPage: React.FC = () => {
               type="button"
               disabled={savingBusy || uploadingField !== null}
               onClick={() => handleSaveCrmAndKyc(false)}
-              className="px-4 py-2.5 rounded-md border border-[#18181B]/20 text-xs font-semibold text-[#18181B] hover:bg-[#F3EDE2] disabled:opacity-45 cursor-pointer"
+              className="px-4 py-2.5 rounded-lg bg-white/10 border border-white/20 text-xs font-semibold text-white hover:border-[#D4AF37] hover:text-[#F3D37A] disabled:opacity-45 cursor-pointer transition-colors"
             >
               {savingBusy
                 ? 'Guardando...'
@@ -692,7 +692,7 @@ export const ClientPortalPage: React.FC = () => {
                 type="button"
                 disabled={savingBusy || uploadingField !== null || !isKycReady}
                 onClick={() => handleSaveCrmAndKyc(true)}
-                className="px-5 py-2.5 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] disabled:opacity-45 cursor-pointer"
+                className="px-5 py-2.5 rounded-lg crystal-crimson text-white text-xs font-semibold disabled:opacity-45 cursor-pointer transition-all"
               >
                 {kycStatus === 'pending'
                   ? 'Actualizar Verificación KYC'
@@ -706,13 +706,13 @@ export const ClientPortalPage: React.FC = () => {
 
         {/* Right: Client's Orders & Completed Transactions History */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-4">
-            <h2 className="font-serif text-xl font-semibold text-[#18181B] pb-3 border-b border-[#18181B]/10">
+          <div className="crystal-panel rounded-xl p-6 space-y-4">
+            <h2 className="font-serif text-xl font-semibold text-white pb-3 border-b border-white/15">
               Mis Pedidos Recientes
             </h2>
 
             {myOrders.length === 0 ? (
-              <p className="text-sm text-[#18181B]/65 py-6 text-center">
+              <p className="text-sm text-white/65 py-6 text-center">
                 Aún no tienes pedidos asociados a este perfil.
               </p>
             ) : (
@@ -722,19 +722,19 @@ export const ClientPortalPage: React.FC = () => {
                   return (
                     <div
                       key={ord.id}
-                      className="p-4 rounded-lg border border-[#18181B]/10 bg-[#FAF7F2] flex items-center justify-between gap-3"
+                      className="p-4 rounded-xl crystal-card flex items-center justify-between gap-3"
                     >
                       <div>
-                        <p className="font-mono text-sm font-bold text-[#18181B]">{ord.order_code}</p>
-                        <p className="text-xs text-[#18181B]/60 mt-0.5">
+                        <p className="font-mono text-sm font-bold text-white">{ord.order_code}</p>
+                        <p className="text-xs text-white/65 mt-0.5">
                           {ord.status} ·{' '}
-                          <span className="tabular-nums font-semibold text-[#18181B]">
+                          <span className="tabular-nums font-semibold text-[#F3D37A]">
                             {formatMoney(ord.total, settings.currency_symbol)}
                           </span>
                         </p>
-                        <p className="text-[11px] text-[#18181B]/55 mt-0.5">
+                        <p className="text-[11px] text-white/55 mt-0.5">
                           {ord.payment_method_label || ord.order_source || 'Web Oficial'} · Socio:{' '}
-                          <span className="font-mono text-[#9A7B36]">
+                          <span className="font-mono text-[#F3D37A]">
                             {ord.partner_code || settings.partner_code}
                           </span>
                         </p>
@@ -744,14 +744,14 @@ export const ClientPortalPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => setSelectedInvoice(linkedInv)}
-                            className="px-2.5 py-1.5 rounded border border-[#18181B]/20 text-xs font-medium text-[#18181B] hover:bg-white whitespace-nowrap cursor-pointer"
+                            className="px-2.5 py-1.5 rounded border border-white/20 bg-white/10 text-xs font-medium text-white hover:border-[#D4AF37] whitespace-nowrap cursor-pointer"
                           >
                             Factura
                           </button>
                         )}
                         <Link
                           to={`/seguir?code=${encodeURIComponent(ord.order_code)}`}
-                          className="px-3 py-1.5 rounded bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] whitespace-nowrap shrink-0"
+                          className="px-3 py-1.5 rounded crystal-crimson text-white text-xs font-medium whitespace-nowrap shrink-0"
                         >
                           Seguir
                         </Link>
@@ -763,16 +763,16 @@ export const ClientPortalPage: React.FC = () => {
             )}
           </div>
 
-          <div className="bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-[#18181B]/10">
-              <FileText className="w-5 h-5 text-[#9A7B36]" />
-              <h2 className="font-serif text-xl font-semibold text-[#18181B]">
+          <div className="crystal-panel rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b border-white/15">
+              <FileText className="w-5 h-5 text-[#F3D37A]" />
+              <h2 className="font-serif text-xl font-semibold text-white">
                 Mis Facturas Digitales (SENIAT)
               </h2>
             </div>
 
             {myInvoices.length === 0 ? (
-              <p className="text-sm text-[#18181B]/65 py-6 text-center">
+              <p className="text-sm text-white/65 py-6 text-center">
                 Aún no tienes facturas digitales emitidas en este perfil.
               </p>
             ) : (
@@ -780,18 +780,18 @@ export const ClientPortalPage: React.FC = () => {
                 {myInvoices.map((inv) => (
                   <div
                     key={inv.id}
-                    className="p-4 rounded-lg border border-[#18181B]/10 bg-[#FAF7F2] flex items-center justify-between gap-3"
+                    className="p-4 rounded-xl crystal-card flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="font-mono text-xs font-bold text-[#18181B]">
+                      <p className="font-mono text-xs font-bold text-white">
                         Factura N° {inv.invoice_number} · {inv.order_code}
                       </p>
-                      <p className="text-[11px] text-[#18181B]/60 mt-0.5 truncate">
+                      <p className="text-[11px] text-white/60 mt-0.5 truncate">
                         Ctrl: <span className="font-mono">{inv.control_number}</span> · {inv.payment_method_label}
                       </p>
-                      <p className="text-xs font-mono font-semibold text-[#18181B] mt-1 tabular-nums">
+                      <p className="text-xs font-mono font-semibold text-white mt-1 tabular-nums">
                         {formatMoney(inv.total_usd, settings.currency_symbol)} ·{' '}
-                        <span className="text-[#9A7B36]">
+                        <span className="text-[#F3D37A]">
                           {formatVes(inv.total_usd, inv.bcv_rate)}
                         </span>
                       </p>
@@ -799,9 +799,9 @@ export const ClientPortalPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSelectedInvoice(inv)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] whitespace-nowrap shrink-0 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded crystal-crimson text-white text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <FileText className="w-3.5 h-3.5 text-[#C9A962]" />
+                      <FileText className="w-3.5 h-3.5 text-[#F3D37A]" />
                       Ver / PDF
                     </button>
                   </div>
@@ -810,16 +810,16 @@ export const ClientPortalPage: React.FC = () => {
             )}
           </div>
 
-          <div className="bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-[#18181B]/10">
-              <Receipt className="w-5 h-5 text-[#9A7B36]" />
-              <h2 className="font-serif text-xl font-semibold text-[#18181B]">
+          <div className="crystal-panel rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b border-white/15">
+              <Receipt className="w-5 h-5 text-[#F3D37A]" />
+              <h2 className="font-serif text-xl font-semibold text-white">
                 Historial de Transacciones Completadas
               </h2>
             </div>
 
             {myTransactions.length === 0 ? (
-              <p className="text-sm text-[#18181B]/65 py-6 text-center">
+              <p className="text-sm text-white/65 py-6 text-center">
                 Aquí aparecerán tus transacciones completadas al entregarse cada pedido.
               </p>
             ) : (
@@ -827,25 +827,25 @@ export const ClientPortalPage: React.FC = () => {
                 {myTransactions.map((txn) => (
                   <div
                     key={txn.id}
-                    className="p-4 rounded-lg border border-emerald-700/20 bg-[#FAF7F2] space-y-1.5"
+                    className="p-4 rounded-xl crystal-card border-emerald-500/30 space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-bold text-[#18181B]">
+                      <span className="font-mono text-xs font-bold text-white">
                         {txn.transaction_ref}
                       </span>
-                      <span className="font-mono text-sm font-bold tabular-nums text-emerald-700">
+                      <span className="font-mono text-sm font-bold tabular-nums text-emerald-300">
                         {formatMoney(txn.total, settings.currency_symbol)}
                       </span>
                     </div>
-                    <p className="text-xs text-[#18181B]/70">
-                      Pedido <span className="font-mono font-medium">{txn.order_code}</span> ·{' '}
+                    <p className="text-xs text-white/70">
+                      Pedido <span className="font-mono font-medium text-white">{txn.order_code}</span> ·{' '}
                       {new Date(txn.completed_at).toLocaleDateString('es-VE', {
                         dateStyle: 'medium',
                       })}
                     </p>
-                    <p className="text-[11px] text-[#18181B]/55">
+                    <p className="text-[11px] text-white/55">
                       {txn.order_source} · Socio:{' '}
-                      <span className="font-mono font-semibold text-[#9A7B36]">
+                      <span className="font-mono font-semibold text-[#F3D37A]">
                         {txn.partner_code}
                       </span>
                     </p>

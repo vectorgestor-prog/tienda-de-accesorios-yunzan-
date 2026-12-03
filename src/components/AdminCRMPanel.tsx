@@ -154,21 +154,21 @@ export const AdminCRMPanel: React.FC = () => {
     : [];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 text-white">
       {/* Filter Toolbar */}
-      <div className="bg-white border border-[#18181B]/10 rounded-lg p-4 flex flex-col sm:flex-row gap-3 items-center justify-between">
+      <div className="crystal-panel rounded-xl p-4 flex flex-col sm:flex-row gap-3 items-center justify-between">
         <div className="relative w-full sm:max-w-sm">
-          <Search className="w-4 h-4 text-[#18181B]/45 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#F3D37A]/70 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar cliente, documento o empresa..."
-            className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+            className="w-full pl-9 pr-3 py-2 text-sm crystal-input rounded-md"
           />
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-[#F3EDE2] rounded-lg overflow-x-auto w-full sm:w-auto">
+        <div className="flex items-center gap-1 p-1 bg-black/40 border border-white/15 rounded-lg overflow-x-auto w-full sm:w-auto">
           {(
             [
               { id: 'all', label: 'Todos' },
@@ -182,8 +182,10 @@ export const AdminCRMPanel: React.FC = () => {
               key={tab.id}
               type="button"
               onClick={() => setKycFilter(tab.id)}
-              className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
-                kycFilter === tab.id ? 'bg-white text-[#18181B] shadow-xs' : 'text-[#18181B]/70'
+              className={`px-3 py-1.5 rounded text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                kycFilter === tab.id
+                  ? 'crystal-crimson text-white'
+                  : 'text-white/70 hover:text-white'
               }`}
             >
               {tab.label}
@@ -193,10 +195,10 @@ export const AdminCRMPanel: React.FC = () => {
       </div>
 
       {/* CRM Table */}
-      <div className="bg-white border border-[#18181B]/10 rounded-lg overflow-hidden">
+      <div className="crystal-panel rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-[#F3EDE2] text-xs uppercase text-[#18181B]/70">
+            <thead className="bg-black/45 text-xs uppercase text-[#F3D37A] border-b border-white/15">
               <tr>
                 <th className="px-4 py-3 font-semibold">Cliente / Comercio</th>
                 <th className="px-4 py-3 font-semibold">Documento</th>
@@ -206,45 +208,45 @@ export const AdminCRMPanel: React.FC = () => {
                 <th className="px-4 py-3 font-semibold text-right">Gestión</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#18181B]/10">
+            <tbody className="divide-y divide-white/10">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-[#18181B]/60">
+                  <td colSpan={6} className="px-4 py-10 text-center text-sm text-white/60">
                     No hay clientes CRM registrados con este filtro.
                   </td>
                 </tr>
               ) : (
                 filtered.map((client) => (
-                  <tr key={client.id} className="hover:bg-[#FAF7F2]/70 transition-colors">
+                  <tr key={client.id} className="hover:bg-white/[0.06] transition-colors">
                     <td className="px-4 py-3">
-                      <p className="font-medium text-[#18181B]">{client.full_name}</p>
-                      <p className="text-xs text-[#18181B]/60">
+                      <p className="font-medium text-white">{client.full_name}</p>
+                      <p className="text-xs text-white/60">
                         {client.business_name || client.email}
                       </p>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs text-[#18181B]">
+                    <td className="px-4 py-3 font-mono text-xs text-white/90">
                       {client.document_number
                         ? `${client.document_type}-${client.document_number}`
                         : 'Sin registrar'}
                     </td>
-                    <td className="px-4 py-3 text-xs font-medium text-[#18181B]">
+                    <td className="px-4 py-3 text-xs font-medium text-white">
                       {client.segment}
                     </td>
                     <td className="px-4 py-3 text-xs font-semibold">
                       {client.kyc_status === 'verified' && (
-                        <span className="text-emerald-700">Verificado</span>
+                        <span className="text-emerald-300">Verificado</span>
                       )}
                       {client.kyc_status === 'pending' && (
-                        <span className="text-amber-700">Pendiente</span>
+                        <span className="text-[#F3D37A]">Pendiente</span>
                       )}
                       {client.kyc_status === 'rejected' && (
-                        <span className="text-[#B91C1C]">Rechazado</span>
+                        <span className="text-[#FCA5A5]">Rechazado</span>
                       )}
                       {client.kyc_status === 'unsubmitted' && (
-                        <span className="text-[#18181B]/50">Sin enviar</span>
+                        <span className="text-white/55">Sin enviar</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums">
+                    <td className="px-4 py-3 text-right font-mono text-xs tabular-nums text-[#F3D37A]">
                       {client.discount_percent}% dto. ·{' '}
                       {formatMoney(client.credit_limit, settings.currency_symbol)}
                     </td>
@@ -252,7 +254,7 @@ export const AdminCRMPanel: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSelectedClientId(client.id)}
-                        className="px-3 py-1.5 rounded bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] cursor-pointer whitespace-nowrap"
+                        className="px-3 py-1.5 rounded crystal-crimson text-white text-xs font-medium cursor-pointer whitespace-nowrap"
                       >
                         Abrir Control
                       </button>
@@ -268,55 +270,57 @@ export const AdminCRMPanel: React.FC = () => {
       {/* Personalized Client Control Panel Drawer */}
       {selectedClient && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm"
           onClick={() => setSelectedClientId(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#FAF7F2] h-full overflow-y-auto p-6 sm:p-8 shadow-2xl border-l border-[#18181B]/10 space-y-6"
+            className="w-full max-w-2xl bg-[#0B090E]/92 backdrop-blur-2xl h-full overflow-y-auto p-6 sm:p-8 shadow-2xl border-l border-[#D4AF37]/30 space-y-6 text-white"
           >
-            <div className="flex items-start justify-between gap-4 pb-4 border-b border-[#18181B]/10">
+            <div className="flex items-start justify-between gap-4 pb-4 border-b border-white/15">
               <div>
-                <p className="text-xs uppercase tracking-widest text-[#9A7B36] font-semibold">
+                <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold">
                   Panel de Control Personalizado
                 </p>
-                <h3 className="font-serif text-2xl font-semibold text-[#18181B] mt-0.5">
+                <h3 className="font-serif text-2xl font-semibold text-white mt-0.5">
                   {selectedClient.full_name}
                 </h3>
-                <p className="text-xs text-[#18181B]/65 mt-1">
+                <p className="text-xs text-white/70 mt-1">
                   {selectedClient.email} · {selectedClient.phone || 'Sin teléfono'} ·{' '}
                   {selectedClient.city || 'Sin ciudad'}
                 </p>
                 {selectedClient.address && (
-                  <p className="text-[11px] text-[#18181B]/60 mt-0.5">{selectedClient.address}</p>
+                  <p className="text-[11px] text-white/60 mt-0.5">{selectedClient.address}</p>
                 )}
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedClientId(null)}
                 aria-label="Cerrar panel de cliente"
-                className="p-2 rounded hover:bg-[#F3EDE2] cursor-pointer"
+                className="p-2 rounded bg-white/10 hover:bg-white/20 text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* KYC Document Inspection */}
-            <div className="bg-white border border-[#18181B]/10 rounded-lg p-5 space-y-4">
+            <div className="crystal-card rounded-xl p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <FileCheck2 className="w-5 h-5 text-[#9A7B36]" />
-                  <h4 className="font-serif text-lg font-semibold">Verificación KYC Segura</h4>
+                  <FileCheck2 className="w-5 h-5 text-[#F3D37A]" />
+                  <h4 className="font-serif text-lg font-semibold text-white">
+                    Verificación KYC Segura
+                  </h4>
                 </div>
-                <span className="font-mono text-xs text-[#18181B]">
+                <span className="font-mono text-xs text-[#F3D37A]">
                   {selectedClient.document_type}-{selectedClient.document_number || 'N/A'}
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="border border-[#18181B]/10 rounded p-2 bg-[#FAF7F2]">
+                <div className="border border-white/15 rounded-lg p-2.5 bg-black/45">
                   <div className="flex items-center justify-between mb-1.5">
-                    <p className="text-[11px] font-medium text-[#18181B]/65">
+                    <p className="text-[11px] font-medium text-white/70">
                       Documento Frontal
                     </p>
                     {signedFrontUrl && (
@@ -325,7 +329,7 @@ export const AdminCRMPanel: React.FC = () => {
                         onClick={() =>
                           setPreviewModal({ title: 'Documento Frontal KYC', url: signedFrontUrl })
                         }
-                        className="inline-flex items-center gap-1 text-[11px] text-[#9A7B36] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#F3D37A] hover:underline cursor-pointer"
                       >
                         <Maximize2 className="w-3 h-3" />
                         Ampliar
@@ -342,14 +346,14 @@ export const AdminCRMPanel: React.FC = () => {
                       className="w-full h-36 object-cover rounded cursor-zoom-in"
                     />
                   ) : (
-                    <div className="h-36 flex items-center justify-center text-xs text-[#18181B]/45">
+                    <div className="h-36 flex items-center justify-center text-xs text-white/45">
                       Sin documento cargado
                     </div>
                   )}
                 </div>
-                <div className="border border-[#18181B]/10 rounded p-2 bg-[#FAF7F2]">
+                <div className="border border-white/15 rounded-lg p-2.5 bg-black/45">
                   <div className="flex items-center justify-between mb-1.5">
-                    <p className="text-[11px] font-medium text-[#18181B]/65">
+                    <p className="text-[11px] font-medium text-white/70">
                       Selfie / Registro Comercial
                     </p>
                     {signedSelfieUrl && (
@@ -361,7 +365,7 @@ export const AdminCRMPanel: React.FC = () => {
                             url: signedSelfieUrl,
                           })
                         }
-                        className="inline-flex items-center gap-1 text-[11px] text-[#9A7B36] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[11px] text-[#F3D37A] hover:underline cursor-pointer"
                       >
                         <Maximize2 className="w-3 h-3" />
                         Ampliar
@@ -381,7 +385,7 @@ export const AdminCRMPanel: React.FC = () => {
                       className="w-full h-36 object-cover rounded cursor-zoom-in"
                     />
                   ) : (
-                    <div className="h-36 flex items-center justify-center text-xs text-[#18181B]/45">
+                    <div className="h-36 flex items-center justify-center text-xs text-white/45">
                       Sin imagen cargada
                     </div>
                   )}
@@ -389,7 +393,7 @@ export const AdminCRMPanel: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                <label className="block text-xs font-medium text-white/80 mb-1">
                   Observación / Motivo de rechazo (obligatorio al rechazar)
                 </label>
                 <input
@@ -398,7 +402,7 @@ export const AdminCRMPanel: React.FC = () => {
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
                   placeholder="Ej. Foto borrosa o RIF vencido"
-                  className="w-full px-3 py-2 text-xs bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                  className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                 />
               </div>
 
@@ -407,7 +411,7 @@ export const AdminCRMPanel: React.FC = () => {
                   type="button"
                   disabled={savingBusy}
                   onClick={() => handleSaveControls('verified')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-emerald-700/85 border border-emerald-400/50 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Aprobar Verificación KYC
@@ -416,7 +420,7 @@ export const AdminCRMPanel: React.FC = () => {
                   type="button"
                   disabled={savingBusy}
                   onClick={() => handleSaveControls('rejected')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#B91C1C] text-white text-xs font-semibold hover:bg-red-800 disabled:opacity-50 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md crystal-crimson text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   <XCircle className="w-4 h-4" />
                   Rechazar KYC
@@ -425,23 +429,23 @@ export const AdminCRMPanel: React.FC = () => {
             </div>
 
             {/* Commercial Controls */}
-            <div className="bg-white border border-[#18181B]/10 rounded-lg p-5 space-y-4">
+            <div className="crystal-card rounded-xl p-5 space-y-4">
               <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[#9A7B36]" />
-                <h4 className="font-serif text-lg font-semibold">
+                <ShieldCheck className="w-5 h-5 text-[#F3D37A]" />
+                <h4 className="font-serif text-lg font-semibold text-white">
                   Reglas Comerciales y CRM del Cliente
                 </h4>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  <label className="block text-xs font-medium text-white/80 mb-1">
                     Segmento
                   </label>
                   <select
                     value={segment}
                     onChange={(e) => setSegment(e.target.value as CustomerSegment)}
-                    className="w-full px-3 py-2 text-xs bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                    className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   >
                     <option value="Minorista">Minorista</option>
                     <option value="Mayorista">Mayorista</option>
@@ -450,7 +454,7 @@ export const AdminCRMPanel: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  <label className="block text-xs font-medium text-white/80 mb-1">
                     Descuento (%)
                   </label>
                   <input
@@ -461,12 +465,12 @@ export const AdminCRMPanel: React.FC = () => {
                     onChange={(e) =>
                       setDiscountPercent(Math.min(60, Math.max(0, Number(e.target.value) || 0)))
                     }
-                    className="w-full px-3 py-2 text-xs font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                    className="w-full px-3 py-2 text-xs font-mono crystal-input rounded-md"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                  <label className="block text-xs font-medium text-white/80 mb-1">
                     Cupo Crédito ({settings.currency_symbol})
                   </label>
                   <input
@@ -474,25 +478,25 @@ export const AdminCRMPanel: React.FC = () => {
                     min={0}
                     value={creditLimit}
                     onChange={(e) => setCreditLimit(Math.max(0, Number(e.target.value) || 0))}
-                    className="w-full px-3 py-2 text-xs font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                    className="w-full px-3 py-2 text-xs font-mono crystal-input rounded-md"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                <label className="block text-xs font-medium text-white/80 mb-1">
                   Etiquetas CRM (separadas por coma)
                 </label>
                 <input
                   type="text"
                   value={tagsText}
                   onChange={(e) => setTagsText(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                  className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                <label className="block text-xs font-medium text-white/80 mb-1">
                   Notas internas privadas
                 </label>
                 <textarea
@@ -500,17 +504,17 @@ export const AdminCRMPanel: React.FC = () => {
                   maxLength={1000}
                   value={internalNotes}
                   onChange={(e) => setInternalNotes(e.target.value)}
-                  className="w-full px-3 py-2 text-xs bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                  className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                 />
               </div>
 
               {statusError && (
-                <p className="text-xs font-medium text-[#B91C1C] bg-red-50 border border-red-200 rounded p-2.5">
+                <p className="text-xs font-medium text-[#FCA5A5] bg-[#7F1D1D]/45 border border-[#DC2626]/60 rounded p-2.5">
                   {statusError}
                 </p>
               )}
               {statusFeedback && (
-                <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded p-2.5">
+                <p className="text-xs font-medium text-emerald-200 bg-emerald-950/60 border border-emerald-500/40 rounded p-2.5">
                   {statusFeedback}
                 </p>
               )}
@@ -520,7 +524,7 @@ export const AdminCRMPanel: React.FC = () => {
                   type="button"
                   disabled={savingBusy}
                   onClick={() => handleSaveControls()}
-                  className="px-4 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 rounded-md crystal-gold text-xs font-semibold disabled:opacity-50 cursor-pointer"
                 >
                   {savingBusy ? 'Guardando...' : 'Guardar Configuración del Cliente'}
                 </button>
@@ -533,7 +537,7 @@ export const AdminCRMPanel: React.FC = () => {
                     )}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-emerald-700/85 border border-emerald-400/50 text-white text-xs font-semibold hover:bg-emerald-700"
                   >
                     <MessageCircle className="w-3.5 h-3.5" />
                     Escribir por WhatsApp
@@ -544,23 +548,23 @@ export const AdminCRMPanel: React.FC = () => {
             </div>
 
             {/* Client Order History */}
-            <div className="bg-white border border-[#18181B]/10 rounded-lg p-5 space-y-3">
-              <h4 className="font-serif text-lg font-semibold">
+            <div className="crystal-card rounded-xl p-5 space-y-3">
+              <h4 className="font-serif text-lg font-semibold text-white">
                 Historial de Pedidos ({clientOrders.length})
               </h4>
               {clientOrders.length === 0 ? (
-                <p className="text-xs text-[#18181B]/60">Sin pedidos registrados aún.</p>
+                <p className="text-xs text-white/60">Sin pedidos registrados aún.</p>
               ) : (
-                <div className="divide-y divide-[#18181B]/10">
+                <div className="divide-y divide-white/10">
                   {clientOrders.map((ord) => (
                     <div key={ord.id} className="py-2.5 flex items-center justify-between text-xs">
                       <div>
-                        <span className="font-mono font-bold text-[#18181B]">
+                        <span className="font-mono font-bold text-white">
                           {ord.order_code}
                         </span>{' '}
-                        · <span className="text-[#9A7B36] font-medium">{ord.status}</span>
+                        · <span className="text-[#F3D37A] font-medium">{ord.status}</span>
                       </div>
-                      <span className="font-mono font-semibold tabular-nums">
+                      <span className="font-mono font-semibold tabular-nums text-white">
                         {formatMoney(ord.total, settings.currency_symbol)}
                       </span>
                     </div>
@@ -575,25 +579,25 @@ export const AdminCRMPanel: React.FC = () => {
       {/* KYC Zoom Inspection Modal */}
       {previewModal && (
         <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-md p-4"
           onClick={() => setPreviewModal(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-xl max-w-2xl w-full overflow-hidden shadow-2xl"
+            className="crystal-dark rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl"
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#18181B]/10">
-              <p className="text-sm font-semibold text-[#18181B]">{previewModal.title}</p>
+            <div className="flex items-center justify-between px-4 py-3 border-b border-white/15">
+              <p className="text-sm font-semibold text-white">{previewModal.title}</p>
               <button
                 type="button"
                 onClick={() => setPreviewModal(null)}
                 aria-label="Cerrar vista ampliada"
-                className="p-1.5 rounded hover:bg-[#F3EDE2] cursor-pointer"
+                className="p-1.5 rounded bg-white/10 hover:bg-white/20 text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 bg-[#18181B]/5 flex items-center justify-center">
+            <div className="p-4 bg-black/50 flex items-center justify-center">
               <img
                 src={sanitizeUrl(previewModal.url)}
                 alt={previewModal.title}

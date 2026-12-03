@@ -31,8 +31,8 @@ export default defineConfig(({ command }) => {
           short_name: 'Yunzan',
           description:
             'Tienda elegante especializada en pelucas, extensiones y accesorios para el cabello con pedidos vía WhatsApp.',
-          theme_color: '#18181B',
-          background_color: '#FAF7F2',
+          theme_color: '#070709',
+          background_color: '#070709',
           display: 'standalone',
           orientation: 'any',
           categories: ['shopping', 'lifestyle'],

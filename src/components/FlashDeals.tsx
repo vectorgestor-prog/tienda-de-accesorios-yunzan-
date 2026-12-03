@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Clock } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { Product } from '../types';
@@ -16,7 +16,8 @@ interface TimeLeft {
 }
 
 function calculateTimeLeft(endIso: string): TimeLeft {
-  const diff = Math.max(0, new Date(endIso).getTime() - Date.now());
+  const targetMs = new Date(endIso).getTime();
+  const diff = Number.isFinite(targetMs) ? Math.max(0, targetMs - Date.now()) : 0;
   const totalSeconds = Math.floor(diff / 1000);
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
@@ -28,7 +29,31 @@ function calculateTimeLeft(endIso: string): TimeLeft {
   };
 }
 
-export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }) => {
+const FlashCountdown: React.FC<{ endIso: string }> = memo(({ endIso }) => {
+  const [timeLeft, setTimeLeft] = useState<TimeLeft>(() => calculateTimeLeft(endIso));
+
+  useEffect(() => {
+    setTimeLeft(calculateTimeLeft(endIso));
+    const timer = window.setInterval(() => {
+      setTimeLeft(calculateTimeLeft(endIso));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [endIso]);
+
+  return (
+    <div className="crystal-panel flex items-center gap-3 px-4 py-2.5 rounded-xl border-[#D4AF37]/40 self-start sm:self-auto">
+      <Clock className="w-4 h-4 text-[#F3D37A] shrink-0" />
+      <span className="text-xs text-white/80 whitespace-nowrap">Finaliza en</span>
+      <div className="font-mono tabular-nums text-sm font-semibold tracking-wider text-[#F3D37A] whitespace-nowrap">
+        {timeLeft.hours}:{timeLeft.minutes}:{timeLeft.seconds}
+      </div>
+    </div>
+  );
+});
+
+FlashCountdown.displayName = 'FlashCountdown';
+
+export const FlashDeals: React.FC<FlashDealsProps> = memo(({ products, flashSaleEnd }) => {
   const {
     categories,
     settings,
@@ -38,21 +63,17 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
     savedOptions,
     toggleSavedProduct,
   } = useStore();
-  const [timeLeft, setTimeLeft] = useState<TimeLeft>(() => calculateTimeLeft(flashSaleEnd));
-
-  useEffect(() => {
-    setTimeLeft(calculateTimeLeft(flashSaleEnd));
-    const timer = setInterval(() => {
-      setTimeLeft(calculateTimeLeft(flashSaleEnd));
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [flashSaleEnd]);
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
     for (const c of categories) map.set(c.slug, c.name);
     return map;
   }, [categories]);
+
+  const savedSet = useMemo(
+    () => new Set(savedOptions.savedProductIds),
+    [savedOptions.savedProductIds]
+  );
 
   const flashItems = useMemo(
     () => products.filter((p) => p.active && p.flash_deal),
@@ -63,29 +84,31 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
 
   const effectiveBcvRate = rates.bcv_rate || settings.bcv_rate;
   const effectiveBinanceRate = rates.binance_usdt_rate || settings.binance_usdt_rate;
+  const isCompactGrid = savedOptions.gridDensity === 'compact';
 
   return (
-    <section id="ofertas" className="max-w-7xl mx-auto px-4 sm:px-6 py-12">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#18181B]/10">
+    <section id="ofertas" className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-white/15">
         <div>
-          <p className="text-xs font-medium tracking-widest uppercase text-[#9A7B36]">
-            Selección por tiempo limitado
+          <p className="text-xs font-semibold tracking-widest uppercase text-[#F3D37A]">
+            Selección por tiempo limitado · {flashItems.length}{' '}
+            {flashItems.length === 1 ? 'pieza' : 'piezas'}
           </p>
-          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#18181B] mt-1">
+          <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-white mt-1">
             Ofertas Relámpago
           </h2>
         </div>
 
-        <div className="flex items-center gap-3 bg-[#18181B] text-[#FAF7F2] px-4 py-2.5 rounded-md self-start sm:self-auto">
-          <Clock className="w-4 h-4 text-[#C9A962]" />
-          <span className="text-xs text-[#FAF7F2]/75">Finaliza en</span>
-          <div className="font-mono tabular-nums text-sm font-semibold tracking-wider text-[#C9A962]">
-            {timeLeft.hours}:{timeLeft.minutes}:{timeLeft.seconds}
-          </div>
-        </div>
+        <FlashCountdown endIso={flashSaleEnd} />
       </div>
 
-      <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
+      <div
+        className={
+          isCompactGrid
+            ? 'mt-6 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4'
+            : 'mt-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6'
+        }
+      >
         {flashItems.map((product) => (
           <ProductCard
             key={product.id}
@@ -95,8 +118,8 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
             bcvRate={effectiveBcvRate}
             binanceRate={effectiveBinanceRate}
             displayCurrency={savedOptions.displayCurrency}
-            compact={savedOptions.gridDensity === 'compact'}
-            isSaved={savedOptions.savedProductIds.includes(product.id)}
+            compact={isCompactGrid}
+            isSaved={savedSet.has(product.id)}
             onToggleSave={toggleSavedProduct}
             onAddToCart={addToCart}
             onSelectProduct={setSelectedProduct}
@@ -105,4 +128,6 @@ export const FlashDeals: React.FC<FlashDealsProps> = ({ products, flashSaleEnd }
       </div>
     </section>
   );
-};
+});
+
+FlashDeals.displayName = 'FlashDeals';

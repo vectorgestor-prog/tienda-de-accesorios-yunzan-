@@ -1,5 +1,5 @@
 import React, { memo, useEffect, useState } from 'react';
-import { Eye, Heart, Plus, Sparkles } from 'lucide-react';
+import { Check, Eye, Heart, Plus, Sparkles } from 'lucide-react';
 import { DisplayCurrency, Product } from '../types';
 import {
   formatMoney,
@@ -38,16 +38,34 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
     onSelectProduct,
   }) => {
     const primaryImage = sanitizeUrl(product.images[0] || '');
+    const rawSecondary = sanitizeUrl(product.images[1] || '');
+    const secondaryImage =
+      rawSecondary && rawSecondary !== primaryImage ? rawSecondary : '';
+
     const [imgError, setImgError] = useState(false);
+    const [secondaryImgError, setSecondaryImgError] = useState(false);
+    const [justAdded, setJustAdded] = useState(false);
 
     useEffect(() => {
       setImgError(false);
     }, [primaryImage]);
 
+    useEffect(() => {
+      setSecondaryImgError(false);
+    }, [secondaryImage]);
+
+    useEffect(() => {
+      if (!justAdded) return;
+      const timer = window.setTimeout(() => setJustAdded(false), 950);
+      return () => window.clearTimeout(timer);
+    }, [justAdded]);
+
     const discount = getDiscountPercent(product.price, product.sale_price);
     const activePrice = product.sale_price ?? product.price;
     const isLowStock = product.stock > 0 && product.stock <= 5;
     const isOutOfStock = product.stock === 0;
+    const colorCount = product.variants?.colors?.length || 0;
+    const hasSecondaryReveal = Boolean(secondaryImage && !secondaryImgError && !imgError);
 
     const mainPriceLabel =
       displayCurrency === 'VES_BCV'
@@ -63,27 +81,50 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
         ? `${formatVes(activePrice, binanceRate)} Binance`
         : `${formatVes(activePrice, bcvRate)} BCV`;
 
+    const handleQuickAdd = () => {
+      if (isOutOfStock) return;
+      onAddToCart(product, 1);
+      setJustAdded(true);
+    };
+
     return (
-      <article className="group flex flex-col bg-white border border-[#18181B]/10 rounded-lg overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md">
-        {/* Image Canvas */}
+      <article className="crystal-card group flex flex-col h-full rounded-xl overflow-hidden transition-all duration-200 hover:-translate-y-0.5">
+        {/* Image Canvas (4:3 Boutique Aspect Ratio + Secondary Reveal) */}
         <div
           onClick={() => onSelectProduct(product)}
-          className="relative aspect-[4/3] w-full bg-[#F3EDE2] overflow-hidden cursor-pointer"
+          className="relative aspect-[4/3] w-full bg-black/50 border-b border-white/10 overflow-hidden cursor-pointer"
         >
           {primaryImage && !imgError ? (
-            <img
-              src={primaryImage}
-              alt={product.name}
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={() => setImgError(true)}
-              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-            />
+            <>
+              <img
+                src={primaryImage}
+                alt={product.name}
+                loading="lazy"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                onError={() => setImgError(true)}
+                className={`w-full h-full object-cover transition-all duration-500 ${
+                  hasSecondaryReveal
+                    ? 'group-hover:opacity-0 group-hover:scale-[1.03]'
+                    : 'group-hover:scale-[1.04]'
+                } ${isOutOfStock ? 'opacity-65 grayscale-[30%]' : ''}`}
+              />
+              {hasSecondaryReveal && (
+                <img
+                  src={secondaryImage}
+                  alt={`${product.name} vista alternativa`}
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  onError={() => setSecondaryImgError(true)}
+                  className="absolute inset-0 w-full h-full object-cover opacity-0 scale-[1.02] transition-all duration-500 group-hover:opacity-100 group-hover:scale-100 pointer-events-none"
+                />
+              )}
+            </>
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#F3EDE2] to-[#FAF7F2]">
-              <Sparkles className="w-7 h-7 text-[#9A7B36] mb-2" />
-              <span className="font-serif text-sm text-[#18181B]/70 line-clamp-2">
+            <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#7F1D1D]/30 via-black/75 to-[#D4AF37]/15">
+              <Sparkles className="w-7 h-7 text-[#F3D37A] mb-2" />
+              <span className="font-serif text-sm text-white/85 line-clamp-2">
                 {product.name}
               </span>
             </div>
@@ -103,17 +144,17 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
                   : `Guardar ${product.name}`
               }
               aria-pressed={isSaved}
-              className={`absolute top-2.5 left-2.5 p-2 rounded-md shadow-sm transition-colors cursor-pointer ${
+              className={`absolute top-2.5 left-2.5 p-2 rounded-lg backdrop-blur-md border transition-colors cursor-pointer ${
                 isSaved
-                  ? 'bg-[#18181B] text-[#C9A962]'
-                  : 'bg-white/90 text-[#18181B]/75 hover:bg-white hover:text-[#18181B]'
+                  ? 'bg-[#B91C1C]/90 text-[#F3D37A] border-[#D4AF37]/75'
+                  : 'bg-black/55 text-white/85 border-white/20 hover:bg-black/80 hover:border-[#D4AF37]/60'
               }`}
             >
-              <Heart className={`w-4 h-4 ${isSaved ? 'fill-[#C9A962]' : ''}`} />
+              <Heart className={`w-4 h-4 ${isSaved ? 'fill-[#F3D37A]' : ''}`} />
             </button>
           )}
 
-          {/* Quick View trigger (always reachable on touch screens, hover on desktop) */}
+          {/* Quick View trigger */}
           <button
             type="button"
             onClick={(e) => {
@@ -121,7 +162,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               onSelectProduct(product);
             }}
             aria-label={`Ver detalles de ${product.name}`}
-            className="absolute top-2.5 right-2.5 p-2 rounded-md bg-white/90 text-[#18181B] opacity-90 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity shadow-sm hover:bg-white cursor-pointer"
+            className="absolute top-2.5 right-2.5 p-2 rounded-lg bg-black/55 backdrop-blur-md border border-white/20 text-white opacity-90 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity hover:border-[#D4AF37]/60 hover:bg-black/80 cursor-pointer"
           >
             <Eye className="w-4 h-4" />
           </button>
@@ -129,57 +170,62 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
 
         {/* Product Metadata & Actions */}
         <div
-          className={`flex-1 flex flex-col justify-between gap-2.5 ${
-            compact ? 'p-3' : 'p-4 gap-3'
+          className={`flex-1 flex flex-col justify-between ${
+            compact ? 'p-3 gap-2.5' : 'p-4 gap-3'
           }`}
         >
           <div>
-            {/* Unboxed clean metadata line (zero-pill discipline) */}
-            <div className="flex items-center flex-wrap gap-1.5 text-xs text-[#18181B]/60">
-              <span className="uppercase tracking-wider truncate max-w-[140px]">
+            <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[11px] text-white/60">
+              <span className="uppercase tracking-wider truncate max-w-[130px]">
                 {categoryName}
               </span>
+              {colorCount > 1 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums text-white/70">{colorCount} tonos</span>
+                </>
+              )}
               {discount > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-[#B91C1C]">-{discount}% dto.</span>
+                  <span className="font-semibold text-[#FCA5A5] tabular-nums">-{discount}%</span>
                 </>
               )}
               {isLowStock && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-[#9A7B36]">¡Últimas unidades!</span>
+                  <span className="font-semibold text-[#F3D37A]">Últimas</span>
                 </>
               )}
             </div>
 
             <h3
               onClick={() => onSelectProduct(product)}
-              className={`mt-1.5 font-serif font-semibold text-[#18181B] leading-snug line-clamp-2 cursor-pointer hover:text-[#9A7B36] transition-colors ${
-                compact ? 'text-base' : 'text-lg'
+              className={`mt-1.5 font-serif font-semibold text-white leading-snug line-clamp-2 cursor-pointer hover:text-[#F3D37A] transition-colors ${
+                compact ? 'text-base min-h-[2.6rem]' : 'text-lg min-h-[3.1rem]'
               }`}
             >
               {product.name}
             </h3>
           </div>
 
-          <div className="pt-2 border-t border-[#18181B]/8 flex items-center justify-between gap-2">
+          <div className="pt-2.5 border-t border-white/12 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="flex items-baseline gap-1.5 flex-wrap">
                 <span
-                  className={`font-semibold text-[#18181B] tabular-nums ${
+                  className={`font-semibold text-white tabular-nums ${
                     compact ? 'text-sm' : 'text-base'
                   }`}
                 >
                   {mainPriceLabel}
                 </span>
                 {discount > 0 && displayCurrency === 'USD' && (
-                  <span className="text-xs text-[#18181B]/45 line-through tabular-nums">
+                  <span className="text-xs text-white/45 line-through tabular-nums">
                     {formatMoney(product.price, currencySymbol)}
                   </span>
                 )}
               </div>
-              <p className="text-[11px] font-mono tabular-nums text-[#18181B]/55 truncate">
+              <p className="text-[11px] font-mono tabular-nums text-[#F3D37A]/80 truncate">
                 {secondaryPriceLabel}
               </p>
             </div>
@@ -187,13 +233,24 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
             <button
               type="button"
               disabled={isOutOfStock}
-              onClick={() => onAddToCart(product, 1)}
-              className={`inline-flex items-center gap-1 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-medium hover:bg-[#9A7B36] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2'
-              }`}
+              onClick={handleQuickAdd}
+              className={`inline-flex items-center gap-1 rounded-lg text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                justAdded
+                  ? 'crystal-gold text-black'
+                  : 'crystal-crimson text-white'
+              } ${compact ? 'px-2.5 py-1.5' : 'px-3.5 py-2'}`}
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{isOutOfStock ? 'Agotado' : 'Agregar'}</span>
+              {justAdded ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-black" />
+                  <span>Agregado</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="w-3.5 h-3.5 text-[#F3D37A]" />
+                  <span>{isOutOfStock ? 'Agotado' : 'Agregar'}</span>
+                </>
+              )}
             </button>
           </div>
         </div>

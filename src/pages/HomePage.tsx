@@ -1,9 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowRight,
   ArrowUpDown,
   Crown,
   ExternalLink,
   Gem,
+  Heart,
   HeartHandshake,
   LayoutGrid,
   Scissors,
@@ -11,6 +13,7 @@ import {
   SlidersHorizontal,
   Sparkles,
   Star,
+  X,
 } from 'lucide-react';
 import { FlashDeals } from '../components/FlashDeals';
 import { HeroBanner } from '../components/HeroBanner';
@@ -18,13 +21,14 @@ import { ProductCard } from '../components/ProductCard';
 import { StoreLocationMap } from '../components/StoreLocationMap';
 import { useStore } from '../context/StoreContext';
 import { Product, SortMode } from '../types';
+import { normalizeSearchText } from '../utils/formatters';
 import {
   getSocialPlatformMeta,
   sanitizeExternalSocialUrl,
   SocialPlatformIcon,
 } from '../utils/socialLinks';
 
-type CollectionTab = 'todos' | 'mas-vendidos' | 'nuevos';
+type CollectionTab = 'todos' | 'mas-vendidos' | 'nuevos' | 'guardados';
 
 const CATEGORY_ICON_MAP: Record<string, React.ReactNode> = {
   Crown: <Crown className="w-4 h-4" />,
@@ -53,6 +57,7 @@ export const HomePage: React.FC = () => {
   );
   const [collectionTab, setCollectionTab] = useState<CollectionTab>('todos');
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [sortBy, setSortBy] = useState<SortMode>(() => savedOptions.defaultSort || 'recientes');
   const prevDefaultCategoryRef = useRef(savedOptions.defaultCategory);
 
@@ -101,15 +106,47 @@ export const HomePage: React.FC = () => {
     return map;
   }, [categories]);
 
+  const { activeProducts, categoryCounts } = useMemo(() => {
+    const activeList: Product[] = [];
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      if (!p.active) continue;
+      activeList.push(p);
+      counts.set(p.category_slug, (counts.get(p.category_slug) || 0) + 1);
+    }
+    return { activeProducts: activeList, categoryCounts: counts };
+  }, [products]);
+
+  const searchIndexById = useMemo(() => {
+    const index = new Map<string, string>();
+    for (const p of activeProducts) {
+      const catName = categoryMap.get(p.category_slug) || p.category_slug;
+      const colors = p.variants?.colors?.join(' ') || '';
+      const sizes = p.variants?.sizes?.join(' ') || '';
+      index.set(
+        p.id,
+        normalizeSearchText(`${p.name} ${p.description} ${catName} ${p.slug} ${colors} ${sizes}`)
+      );
+    }
+    return index;
+  }, [activeProducts, categoryMap]);
+
+  const normalizedQuery = useMemo(
+    () => normalizeSearchText(deferredSearchQuery),
+    [deferredSearchQuery]
+  );
+
   const filteredProducts = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
-    const list = products.filter((p) => {
-      if (!p.active) return false;
+    const tokens = normalizedQuery ? normalizedQuery.split(/\s+/).filter(Boolean) : [];
+    const list = activeProducts.filter((p) => {
       if (selectedCategory !== 'all' && p.category_slug !== selectedCategory) return false;
       if (collectionTab === 'mas-vendidos' && !p.best_seller) return false;
-      if (query) {
-        const hay = `${p.name} ${p.description} ${categoryMap.get(p.category_slug) || p.category_slug}`.toLowerCase();
-        if (!hay.includes(query)) return false;
+      if (collectionTab === 'guardados' && !savedSet.has(p.id)) return false;
+      if (tokens.length > 0) {
+        const hay = searchIndexById.get(p.id) || '';
+        for (const token of tokens) {
+          if (!hay.includes(token)) return false;
+        }
       }
       return true;
     });
@@ -136,23 +173,40 @@ export const HomePage: React.FC = () => {
       sorted.sort((a, b) => Number(b.featured) - Number(a.featured));
     }
     return sorted;
-  }, [products, selectedCategory, collectionTab, searchQuery, sortBy, categoryMap]);
+  }, [activeProducts, selectedCategory, collectionTab, normalizedQuery, searchIndexById, savedSet, sortBy]);
+
+  const hasActiveFilters =
+    selectedCategory !== 'all' || collectionTab !== 'todos' || Boolean(searchQuery.trim());
 
   const shouldGroupByCategory =
-    savedOptions.catalogView === 'grouped' &&
-    selectedCategory === 'all' &&
-    collectionTab === 'todos' &&
-    !searchQuery.trim();
+    savedOptions.catalogView === 'grouped' && !hasActiveFilters;
 
   const groupedByCategory = useMemo(() => {
     if (!shouldGroupByCategory) return [];
 
     const activeSlugs = new Set(activeCategories.map((c) => c.slug));
-    const sections: { key: string; slug: string; title: string; icon?: string; items: Product[] }[] = [];
+    const bySlug = new Map<string, Product[]>();
+    const uncategorized: Product[] = [];
+
+    for (const p of filteredProducts) {
+      if (activeSlugs.has(p.category_slug)) {
+        const bucket = bySlug.get(p.category_slug);
+        if (bucket) {
+          bucket.push(p);
+        } else {
+          bySlug.set(p.category_slug, [p]);
+        }
+      } else {
+        uncategorized.push(p);
+      }
+    }
+
+    const sections: { key: string; slug: string; title: string; icon?: string; items: Product[] }[] =
+      [];
 
     for (const cat of activeCategories) {
-      const items = filteredProducts.filter((p) => p.category_slug === cat.slug);
-      if (items.length > 0) {
+      const items = bySlug.get(cat.slug);
+      if (items && items.length > 0) {
         sections.push({
           key: cat.id,
           slug: cat.slug,
@@ -163,7 +217,6 @@ export const HomePage: React.FC = () => {
       }
     }
 
-    const uncategorized = filteredProducts.filter((p) => !activeSlugs.has(p.category_slug));
     if (uncategorized.length > 0) {
       sections.push({
         key: 'otros',
@@ -176,6 +229,14 @@ export const HomePage: React.FC = () => {
     return sections;
   }, [shouldGroupByCategory, activeCategories, filteredProducts]);
 
+  const activeSocials = useMemo(
+    () =>
+      (settings.social_links || []).filter(
+        (s) => s.active && sanitizeExternalSocialUrl(s.url).url
+      ),
+    [settings.social_links]
+  );
+
   const effectiveBcvRate = rates.bcv_rate || settings.bcv_rate;
   const effectiveBinanceRate = rates.binance_usdt_rate || settings.binance_usdt_rate;
   const isCompactGrid = savedOptions.gridDensity === 'compact';
@@ -183,7 +244,7 @@ export const HomePage: React.FC = () => {
     ? 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4'
     : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5 sm:gap-6';
 
-  const handleBannerAction = (ctaLink: string) => {
+  const handleBannerAction = useCallback((ctaLink: string) => {
     if (ctaLink === '#ofertas') {
       document.getElementById('ofertas')?.scrollIntoView({ behavior: 'smooth' });
       return;
@@ -192,7 +253,13 @@ export const HomePage: React.FC = () => {
       setSelectedCategory('extensiones-cabello');
     }
     document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
-  };
+  }, []);
+
+  const clearAllFilters = useCallback(() => {
+    setSelectedCategory('all');
+    setCollectionTab('todos');
+    setSearchQuery('');
+  }, []);
 
   return (
     <div>
@@ -203,152 +270,235 @@ export const HomePage: React.FC = () => {
         onActionClick={handleBannerAction}
       />
 
-      {/* 2. Category Bar with Icons */}
-      <section className="bg-white border-b border-[#18181B]/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-2.5 overflow-x-auto">
+      {/* 2. Category Bar with Icons & Counts */}
+      <section
+        aria-label="Categorías del catálogo"
+        className="bg-black/40 backdrop-blur-xl border-b border-white/15"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex items-center gap-2.5 overflow-x-auto snap-x">
           <button
             type="button"
             onClick={() => {
               setSelectedCategory('all');
               document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
             }}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+            className={`snap-start inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
               selectedCategory === 'all'
-                ? 'bg-[#18181B] text-[#FAF7F2]'
-                : 'bg-[#FAF7F2] text-[#18181B]/80 hover:bg-[#F3EDE2]'
+                ? 'crystal-crimson text-white border-[#D4AF37]'
+                : 'bg-white/[0.08] text-white/85 border-white/15 hover:bg-white/[0.14] hover:border-[#D4AF37]/50'
             }`}
           >
-            <LayoutGrid className="w-4 h-4 text-[#C9A962]" />
+            <LayoutGrid className="w-4 h-4 text-[#F3D37A]" />
             <span>Todas las Piezas</span>
+            <span className="font-mono tabular-nums text-[11px] text-[#F3D37A]/85">
+              ({activeProducts.length})
+            </span>
           </button>
 
-          {activeCategories.map((cat) => (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => {
-                setSelectedCategory(cat.slug);
-                document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                selectedCategory === cat.slug
-                  ? 'bg-[#18181B] text-[#FAF7F2]'
-                  : 'bg-[#FAF7F2] text-[#18181B]/80 hover:bg-[#F3EDE2]'
-              }`}
-            >
-              <span className="text-[#9A7B36]">
-                {CATEGORY_ICON_MAP[cat.icon] || <Sparkles className="w-4 h-4" />}
-              </span>
-              <span>{cat.name}</span>
-            </button>
-          ))}
+          {activeCategories.map((cat) => {
+            const count = categoryCounts.get(cat.slug) || 0;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setSelectedCategory(cat.slug);
+                  document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className={`snap-start inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer border ${
+                  selectedCategory === cat.slug
+                    ? 'crystal-crimson text-white border-[#D4AF37]'
+                    : 'bg-white/[0.08] text-white/85 border-white/15 hover:bg-white/[0.14] hover:border-[#D4AF37]/50'
+                }`}
+              >
+                <span className="text-[#F3D37A]">
+                  {CATEGORY_ICON_MAP[cat.icon] || <Sparkles className="w-4 h-4" />}
+                </span>
+                <span>{cat.name}</span>
+                <span
+                  className={`font-mono tabular-nums text-[11px] ${
+                    selectedCategory === cat.slug ? 'text-[#F3D37A]' : 'text-white/50'
+                  }`}
+                >
+                  ({count})
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
-      {/* 3. Flash Deals with Countdown */}
+      {/* 3. Flash Deals with Isolated Countdown */}
       <FlashDeals products={products} flashSaleEnd={settings.flash_sale_end} />
 
-      {/* 4. Main Catalog Grouped by Category (sin filtro de precio) */}
+      {/* 4. Main Catalog Grouped by Category */}
       <section id="catalogo" className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-[#18181B]/10">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-white/15">
           <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-[#9A7B36]">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
               Curaduría Yunzan
             </p>
-            <h2 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
+            <h2 className="font-serif text-3xl font-semibold text-white mt-1 text-balance">
               {selectedCategory === 'all'
                 ? 'Pelucas, Extensiones y Accesorios'
                 : categoryMap.get(selectedCategory) || 'Catálogo por Categoría'}
             </h2>
-            <p className="text-xs text-[#18181B]/60 mt-1 tabular-nums">
+            <p className="text-xs text-white/65 mt-1 tabular-nums">
               {filteredProducts.length}{' '}
               {filteredProducts.length === 1 ? 'artículo disponible' : 'artículos disponibles'}
             </p>
           </div>
 
           {/* Collection Tabs */}
-          <div className="inline-flex items-center gap-1 p-1 bg-[#F3EDE2] rounded-lg self-start">
+          <div className="inline-flex items-center gap-1 p-1 bg-white/[0.07] backdrop-blur-xl border border-white/15 rounded-xl self-start overflow-x-auto max-w-full">
             {(
               [
                 { id: 'todos', label: 'Todos' },
                 { id: 'mas-vendidos', label: 'Más vendidos' },
                 { id: 'nuevos', label: 'Nuevos' },
+                {
+                  id: 'guardados',
+                  label:
+                    savedSet.size > 0 ? `Guardados (${savedSet.size})` : 'Guardados',
+                },
               ] as const
             ).map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setCollectionTab(tab.id)}
-                className={`px-4 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                   collectionTab === tab.id
-                    ? 'bg-white text-[#18181B] shadow-xs'
-                    : 'text-[#18181B]/70 hover:text-[#18181B]'
+                    ? 'crystal-crimson text-white'
+                    : 'text-white/75 hover:text-white hover:bg-white/10'
                 }`}
               >
-                {tab.label}
+                {tab.id === 'guardados' && (
+                  <Heart
+                    className={`w-3.5 h-3.5 ${
+                      collectionTab === 'guardados' || savedSet.size > 0
+                        ? 'text-[#F3D37A]'
+                        : ''
+                    }`}
+                  />
+                )}
+                <span>{tab.label}</span>
               </button>
             ))}
           </div>
         </div>
 
         {/* Search, Sort & Options Sidebar Trigger Toolbar */}
-        <div className="mt-6 grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-center bg-white border border-[#18181B]/10 rounded-lg p-4">
-          <div className="md:col-span-6 relative">
-            <Search className="w-4 h-4 text-[#18181B]/45 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar pelucas, extensiones, pinzas, cepillos o categoría..."
-              className="w-full pl-9 pr-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md focus:outline-none focus:border-[#9A7B36]"
-            />
+        <div className="mt-6 crystal-panel rounded-xl p-4 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 sm:gap-4 items-center">
+            <div className="md:col-span-6 relative">
+              <Search className="w-4 h-4 text-white/50 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar por nombre, tono, tamaño o categoría..."
+                aria-label="Buscar en el catálogo"
+                className="crystal-input w-full pl-9 pr-9 py-2 text-sm rounded-lg"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-white/60 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="md:col-span-4 flex items-center gap-2">
+              <ArrowUpDown className="w-4 h-4 text-[#F3D37A] shrink-0" />
+              <select
+                aria-label="Ordenar productos"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortMode)}
+                className="crystal-input w-full py-2 px-3 text-xs font-medium rounded-lg"
+              >
+                <option value="recientes">Ordenar: Más recientes</option>
+                <option value="relevancia">Destacados</option>
+                <option value="mas-vendidos">Más vendidos</option>
+                <option value="menor-precio">Precio: menor a mayor</option>
+                <option value="mayor-precio">Precio: mayor a menor</option>
+              </select>
+            </div>
+
+            <div className="md:col-span-2">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-white/20 bg-white/10 hover:bg-white/15 hover:border-[#D4AF37] text-xs font-semibold text-white transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5 text-[#F3D37A] shrink-0" />
+                <span>Opciones</span>
+              </button>
+            </div>
           </div>
 
-          <div className="md:col-span-4 flex items-center gap-2">
-            <ArrowUpDown className="w-4 h-4 text-[#18181B]/50 shrink-0" />
-            <select
-              aria-label="Ordenar productos"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortMode)}
-              className="w-full py-2 px-3 text-xs font-medium bg-[#FAF7F2] border border-[#18181B]/15 rounded-md focus:outline-none focus:border-[#9A7B36]"
-            >
-              <option value="recientes">Ordenar: Más recientes</option>
-              <option value="relevancia">Destacados</option>
-              <option value="mas-vendidos">Más vendidos</option>
-              <option value="menor-precio">Precio: menor a mayor</option>
-              <option value="mayor-precio">Precio: mayor a menor</option>
-            </select>
-          </div>
+          {hasActiveFilters && (
+            <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <p className="text-white/75 tabular-nums">
+                Filtro activo:{' '}
+                <strong className="text-white">{filteredProducts.length}</strong>{' '}
+                {filteredProducts.length === 1 ? 'resultado' : 'resultados'}
+                {selectedCategory !== 'all' && (
+                  <span className="text-[#F3D37A]">
+                    {' '}
+                    · {categoryMap.get(selectedCategory) || selectedCategory}
+                  </span>
+                )}
+                {collectionTab !== 'todos' && (
+                  <span className="text-[#F3D37A]">
+                    {' '}
+                    ·{' '}
+                    {collectionTab === 'mas-vendidos'
+                      ? 'Más vendidos'
+                      : collectionTab === 'nuevos'
+                      ? 'Nuevos'
+                      : 'Guardados'}
+                  </span>
+                )}
+                {searchQuery.trim() && (
+                  <span className="text-white/90"> · “{searchQuery.trim()}”</span>
+                )}
+              </p>
 
-          <div className="md:col-span-2">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-md border border-[#18181B]/15 bg-[#FAF7F2] hover:bg-[#F3EDE2] text-xs font-semibold text-[#18181B] transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#9A7B36] shrink-0" />
-              <span>Opciones</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-[#F3D37A] hover:underline whitespace-nowrap cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Limpiar filtros</span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Product Display — Todos los artículos agrupados por categoría o filtrados */}
+        {/* Product Display */}
         {filteredProducts.length === 0 ? (
-          <div className="mt-10 bg-white border border-[#18181B]/10 rounded-lg p-12 text-center space-y-3">
-            <p className="font-serif text-2xl text-[#18181B]">
-              No encontramos piezas con ese filtro
+          <div className="mt-10 crystal-panel rounded-2xl p-12 text-center space-y-3">
+            <Sparkles className="w-8 h-8 text-[#F3D37A] mx-auto" />
+            <p className="font-serif text-2xl text-white">
+              {collectionTab === 'guardados'
+                ? 'Aún no tienes piezas guardadas'
+                : 'No encontramos piezas con ese filtro'}
             </p>
-            <p className="text-sm text-[#18181B]/65">
-              Prueba limpiando el buscador o seleccionando todas las categorías.
+            <p className="text-sm text-white/70 max-w-md mx-auto">
+              {collectionTab === 'guardados'
+                ? 'Toca el corazón en cualquier producto del catálogo para guardarlo aquí y compararlo después.'
+                : 'Prueba limpiando el buscador o seleccionando todas las categorías.'}
             </p>
             <button
               type="button"
-              onClick={() => {
-                setSelectedCategory('all');
-                setCollectionTab('todos');
-                setSearchQuery('');
-              }}
-              className="mt-2 px-5 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-medium cursor-pointer"
+              onClick={clearAllFilters}
+              className="crystal-crimson mt-2 px-5 py-2.5 rounded-lg text-white text-xs font-semibold cursor-pointer"
             >
               Ver todo el catálogo
             </button>
@@ -356,18 +506,20 @@ export const HomePage: React.FC = () => {
         ) : shouldGroupByCategory ? (
           <div className="mt-8 space-y-12">
             {groupedByCategory.map((group) => (
-              <div key={group.key} className="space-y-4">
-                <div className="flex items-center justify-between gap-4 pb-3 border-b border-[#18181B]/10">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-[#9A7B36]">
+              <div key={group.key} className="space-y-5">
+                <div className="flex items-center justify-between gap-4 pb-3 border-b border-white/15">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="crystal-panel w-8 h-8 rounded-lg flex items-center justify-center text-[#F3D37A] shrink-0">
                       {(group.icon && CATEGORY_ICON_MAP[group.icon]) || (
                         <Sparkles className="w-4 h-4" />
                       )}
                     </span>
-                    <h3 className="font-serif text-2xl font-semibold text-[#18181B]">
-                      {group.title}
-                    </h3>
-                    <span className="text-xs text-[#18181B]/55 font-mono tabular-nums">
+                    <div className="min-w-0">
+                      <h3 className="font-serif text-2xl font-semibold text-white truncate">
+                        {group.title}
+                      </h3>
+                    </div>
+                    <span className="text-xs text-[#F3D37A]/80 font-mono tabular-nums shrink-0">
                       ({group.items.length})
                     </span>
                   </div>
@@ -379,9 +531,10 @@ export const HomePage: React.FC = () => {
                         setSelectedCategory(group.slug);
                         document.getElementById('catalogo')?.scrollIntoView({ behavior: 'smooth' });
                       }}
-                      className="text-xs font-medium text-[#9A7B36] hover:underline whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#F3D37A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      Solo esta categoría
+                      <span>Ver categoría</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -431,13 +584,13 @@ export const HomePage: React.FC = () => {
 
       {/* 5. Featured Customer Reviews */}
       {reviews.length > 0 && (
-        <section className="bg-[#F3EDE2] border-y border-[#18181B]/10 py-14">
+        <section className="bg-black/35 backdrop-blur-xl border-y border-white/12 py-14">
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <div className="max-w-2xl">
-              <p className="text-xs font-medium uppercase tracking-widest text-[#9A7B36]">
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
                 Confianza Verificada
               </p>
-              <h2 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
+              <h2 className="font-serif text-3xl font-semibold text-white mt-1">
                 Lo que opinan nuestros clientes y aliados
               </h2>
             </div>
@@ -446,20 +599,20 @@ export const HomePage: React.FC = () => {
               {reviews.map((rev) => (
                 <blockquote
                   key={rev.id}
-                  className="bg-[#FAF7F2] border border-[#18181B]/10 rounded-lg p-6 flex flex-col justify-between gap-4"
+                  className="crystal-card rounded-xl p-6 flex flex-col justify-between gap-4"
                 >
                   <div>
-                    <div className="flex items-center gap-1 text-[#C9A962]">
+                    <div className="flex items-center gap-1 text-[#F3D37A]">
                       {Array.from({ length: rev.rating }).map((_, idx) => (
-                        <Star key={idx} className="w-4 h-4 fill-[#C9A962]" />
+                        <Star key={idx} className="w-4 h-4 fill-[#F3D37A]" />
                       ))}
                     </div>
-                    <p className="mt-3 text-sm text-[#18181B]/80 leading-relaxed">
+                    <p className="mt-3 text-sm text-white/85 leading-relaxed">
                       “{rev.comment}”
                     </p>
                   </div>
-                  <footer className="text-xs text-[#18181B]/60 pt-3 border-t border-[#18181B]/10">
-                    <strong className="text-[#18181B] font-semibold">{rev.author_name}</strong>
+                  <footer className="text-xs text-white/60 pt-3 border-t border-white/12">
+                    <strong className="text-white font-semibold">{rev.author_name}</strong>
                     {rev.city && <span> · {rev.city}</span>}
                   </footer>
                 </blockquote>
@@ -473,66 +626,60 @@ export const HomePage: React.FC = () => {
       <StoreLocationMap />
 
       {/* 7. Community & Social Links (only when configured by Admin) */}
-      {(() => {
-        const activeSocials = (settings.social_links || []).filter(
-          (s) => s.active && sanitizeExternalSocialUrl(s.url).url
-        );
-        if (activeSocials.length === 0) return null;
-        return (
-          <section className="bg-[#FAF7F2] border-t border-[#18181B]/10 py-14">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                  <p className="text-xs font-medium uppercase tracking-widest text-[#9A7B36]">
-                    Comunidad Oficial
-                  </p>
-                  <h2 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
-                    Únete y Síguenos en Redes Sociales
-                  </h2>
-                  <p className="text-sm text-[#18181B]/70 mt-1">
-                    Entérate primero de nuevas reposiciones, lanzamientos, promociones al mayor y asesoría en vivo.
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {activeSocials.map((soc) => {
-                  const safeHref = sanitizeExternalSocialUrl(soc.url).url;
-                  if (!safeHref) return null;
-                  const meta = getSocialPlatformMeta(soc.platform);
-                  return (
-                    <a
-                      key={soc.id}
-                      href={safeHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="group bg-white border border-[#18181B]/10 hover:border-[#C9A962] rounded-xl p-5 flex items-start justify-between gap-3 transition-colors shadow-2xs"
-                    >
-                      <div className="flex items-start gap-3.5 min-w-0">
-                        <div className="w-10 h-10 rounded-lg bg-[#18181B] text-[#C9A962] flex items-center justify-center shrink-0 group-hover:bg-[#9A7B36] group-hover:text-white transition-colors">
-                          <SocialPlatformIcon platform={soc.platform} className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="font-serif text-base font-semibold text-[#18181B] truncate">
-                            {soc.label}
-                          </p>
-                          <p className="text-xs text-[#18181B]/65 truncate mt-0.5">
-                            {soc.handle || meta.label}
-                          </p>
-                          <p className="text-[11px] font-semibold text-[#9A7B36] mt-2 inline-flex items-center gap-1">
-                            <span>{meta.actionText}</span>
-                          </p>
-                        </div>
-                      </div>
-                      <ExternalLink className="w-4 h-4 text-[#18181B]/40 group-hover:text-[#9A7B36] shrink-0 mt-1 transition-colors" />
-                    </a>
-                  );
-                })}
+      {activeSocials.length > 0 && (
+        <section className="bg-black/30 backdrop-blur-xl border-t border-white/12 py-14">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
+                  Comunidad Oficial
+                </p>
+                <h2 className="font-serif text-3xl font-semibold text-white mt-1">
+                  Únete y Síguenos en Redes Sociales
+                </h2>
+                <p className="text-sm text-white/70 mt-1">
+                  Entérate primero de nuevas reposiciones, lanzamientos, promociones al mayor y asesoría en vivo.
+                </p>
               </div>
             </div>
-          </section>
-        );
-      })()}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {activeSocials.map((soc) => {
+                const safeHref = sanitizeExternalSocialUrl(soc.url).url;
+                if (!safeHref) return null;
+                const meta = getSocialPlatformMeta(soc.platform);
+                return (
+                  <a
+                    key={soc.id}
+                    href={safeHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="crystal-card group rounded-xl p-5 flex items-start justify-between gap-3 transition-all"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <div className="crystal-crimson w-10 h-10 rounded-lg text-[#F3D37A] flex items-center justify-center shrink-0">
+                        <SocialPlatformIcon platform={soc.platform} className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="font-serif text-base font-semibold text-white truncate">
+                          {soc.label}
+                        </p>
+                        <p className="text-xs text-white/65 truncate mt-0.5">
+                          {soc.handle || meta.label}
+                        </p>
+                        <p className="text-[11px] font-semibold text-[#F3D37A] mt-2 inline-flex items-center gap-1">
+                          <span>{meta.actionText}</span>
+                        </p>
+                      </div>
+                    </div>
+                    <ExternalLink className="w-4 h-4 text-white/45 group-hover:text-[#F3D37A] shrink-0 mt-1 transition-colors" />
+                  </a>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+      )}
     </div>
   );
 };

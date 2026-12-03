@@ -19,7 +19,8 @@ export function assetPath(relativePath: string): string {
   return `${cleanBase}${cleanPath}`;
 }
 
-export const YUNZAN_LOGO_PATH = 'assets/aistudio/WhatsApp_Image_2026-12-01_at_10.29.53_fe13b54d.jpeg';
+export const LEGACY_YUNZAN_LOGO_FILENAME = 'WhatsApp_Image_2026-12-01_at_10.29.53_fe13b54d.jpeg';
+export const YUNZAN_LOGO_PATH = 'assets/aistudio/WhatsApp_Image_2026-12-03_at_13.31.13_3cdd308a.jpeg';
 
 const IMG_HERO_WIGS = assetPath('src/assets/images/hero_pelucas_yunzan_1796160449908.jpg');
 const IMG_WIG_WAVY = assetPath('src/assets/images/product_peluca_lace_ondas_1796160450958.jpg');
@@ -48,9 +49,9 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   shipping_cost: 5,
   free_shipping_enabled: false,
   free_shipping_threshold: 0,
-  primary_color: '#C9A962',
-  secondary_color: '#18181B',
-  background_color: '#FAF7F2',
+  primary_color: '#D4AF37',
+  secondary_color: '#0A0A0C',
+  background_color: '#B91C1C',
   store_address: DEFAULT_STORE_ADDRESS,
   store_lat: DEFAULT_STORE_COORDS.lat,
   store_lng: DEFAULT_STORE_COORDS.lng,

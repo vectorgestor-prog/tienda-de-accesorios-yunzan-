@@ -12,35 +12,35 @@ export const Footer: React.FC = () => {
   const logoSrc = sanitizeUrl(settings.logo_url);
 
   return (
-    <footer className="bg-[#18181B] text-[#FAF7F2] border-t border-[#C9A962]/20">
+    <footer className="bg-black/65 backdrop-blur-2xl text-white border-t border-[#D4AF37]/30">
       {/* Trust Strip */}
-      <div className="border-b border-[#FAF7F2]/10">
+      <div className="border-b border-white/12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 sm:grid-cols-3 gap-6">
           <div className="flex items-start gap-3">
-            <ShieldCheck className="w-5 h-5 text-[#C9A962] shrink-0 mt-0.5" />
+            <ShieldCheck className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-serif text-lg font-semibold">Compra Segura</h3>
-              <p className="text-xs text-[#FAF7F2]/70 mt-1">
+              <h3 className="font-serif text-lg font-semibold text-white">Compra Segura</h3>
+              <p className="text-xs text-white/70 mt-1">
                 Registro CRM verificado y confirmación directa por WhatsApp sin intermediarios.
               </p>
             </div>
           </div>
 
           <div className="flex items-start gap-3">
-            <Truck className="w-5 h-5 text-[#C9A962] shrink-0 mt-0.5" />
+            <Truck className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-serif text-lg font-semibold">Envío Rápido y Protegido</h3>
-              <p className="text-xs text-[#FAF7F2]/70 mt-1">
+              <h3 className="font-serif text-lg font-semibold text-white">Envío Rápido y Protegido</h3>
+              <p className="text-xs text-white/70 mt-1">
                 Empaque higiénico en malla satinada y caja protectora para pelucas y accesorios en todo el país.
               </p>
             </div>
           </div>
 
           <div className="flex items-start gap-3">
-            <MessageCircle className="w-5 h-5 text-[#C9A962] shrink-0 mt-0.5" />
+            <MessageCircle className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-serif text-lg font-semibold">Atención Personalizada</h3>
-              <p className="text-xs text-[#FAF7F2]/70 mt-1">
+              <h3 className="font-serif text-lg font-semibold text-white">Atención Personalizada</h3>
+              <p className="text-xs text-white/70 mt-1">
                 Asesoría al detal y mayorista por WhatsApp y seguimiento en línea con código YZ.
               </p>
             </div>
@@ -51,23 +51,25 @@ export const Footer: React.FC = () => {
       {/* Main Footer Columns */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
         <div className="md:col-span-5 space-y-3">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3.5">
             {logoSrc && (
-              <img
-                src={logoSrc}
-                alt={settings.store_name}
-                referrerPolicy="no-referrer"
-                className="h-11 w-11 object-contain rounded bg-white p-1"
-              />
+              <span className="h-12 w-12 rounded-full overflow-hidden ring-1 ring-[#D4AF37]/80 shadow-[0_0_20px_rgba(220,38,38,0.35)] bg-[#991B1B] shrink-0">
+                <img
+                  src={logoSrc}
+                  alt={settings.store_name}
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover scale-[1.07]"
+                />
+              </span>
             )}
             <div>
-              <p className="font-serif text-xl font-semibold text-[#FAF7F2]">
+              <p className="font-serif text-xl font-semibold text-white">
                 {settings.store_name}
               </p>
-              <p className="text-xs text-[#C9A962]">{settings.tagline}</p>
+              <p className="text-xs text-[#F3D37A]">{settings.tagline}</p>
             </div>
           </div>
-          <p className="text-xs text-[#FAF7F2]/65 max-w-md leading-relaxed">
+          <p className="text-xs text-white/65 max-w-md leading-relaxed">
             {settings.store_address}
           </p>
           <div className="pt-1 space-y-2">
@@ -77,63 +79,63 @@ export const Footer: React.FC = () => {
                 type="button"
                 onClick={() => void toggleOfflineMode()}
                 aria-pressed={offlineModeEnabled}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   offlineModeEnabled
-                    ? 'border-[#C9A962] bg-[#C9A962] text-[#18181B]'
-                    : 'border-[#FAF7F2]/25 text-[#FAF7F2] hover:border-[#C9A962]'
+                    ? 'crystal-gold'
+                    : 'border-white/20 bg-white/10 text-white hover:border-[#D4AF37]'
                 }`}
               >
                 {effectiveOffline ? (
                   <WifiOff className="w-3.5 h-3.5" />
                 ) : (
-                  <Wifi className="w-3.5 h-3.5 text-[#C9A962]" />
+                  <Wifi className="w-3.5 h-3.5 text-[#F3D37A]" />
                 )}
                 <span>{offlineModeEnabled ? 'Modo Offline: Activo' : 'Activar Modo Offline'}</span>
               </button>
             </div>
-            <p className="text-[11px] text-[#FAF7F2]/55">
+            <p className="text-[11px] text-white/55">
               Disponible para instalar en Android, iPhone, iPad, Mac y PC con catálogo offline.
             </p>
           </div>
         </div>
 
         <div className="md:col-span-3 space-y-2 text-sm">
-          <p className="text-xs uppercase tracking-widest text-[#C9A962] font-medium mb-2">
+          <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold mb-2">
             Navegación
           </p>
-          <Link to="/" className="block text-[#FAF7F2]/75 hover:text-[#C9A962] transition-colors">
+          <Link to="/" className="block text-white/75 hover:text-[#F3D37A] transition-colors">
             Catálogo Completo
           </Link>
           <Link
             to="/seguir"
-            className="block text-[#FAF7F2]/75 hover:text-[#C9A962] transition-colors"
+            className="block text-white/75 hover:text-[#F3D37A] transition-colors"
           >
             Seguir mi Pedido
           </Link>
           <Link
             to="/cliente"
-            className="block text-[#FAF7F2]/75 hover:text-[#C9A962] transition-colors"
+            className="block text-white/75 hover:text-[#F3D37A] transition-colors"
           >
             Portal CRM y Verificación KYC
           </Link>
           <Link
             to="/admin"
-            className="block text-[#FAF7F2]/75 hover:text-[#C9A962] transition-colors"
+            className="block text-white/75 hover:text-[#F3D37A] transition-colors"
           >
             Panel Súper Usuario
           </Link>
         </div>
 
         <div className="md:col-span-4 space-y-3 text-sm">
-          <p className="text-xs uppercase tracking-widest text-[#C9A962] font-medium mb-2">
+          <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold mb-2">
             Contacto Directo
           </p>
-          <p className="text-[#FAF7F2]/75 text-xs">{settings.store_hours}</p>
+          <p className="text-white/75 text-xs">{settings.store_hours}</p>
           <a
             href={`https://wa.me/${waNumber}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 mt-2 px-4 py-2 rounded-md bg-[#C9A962] text-[#18181B] text-xs font-semibold hover:bg-[#d8b973] transition-colors"
+            className="crystal-gold inline-flex items-center gap-2 mt-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all"
           >
             <MessageCircle className="w-4 h-4" />
             Escribir por WhatsApp
@@ -145,8 +147,8 @@ export const Footer: React.FC = () => {
             );
             if (activeSocials.length === 0) return null;
             return (
-              <div className="pt-3 border-t border-[#FAF7F2]/10 space-y-2">
-                <p className="text-[11px] uppercase tracking-widest text-[#C9A962] font-medium">
+              <div className="pt-3 border-t border-white/12 space-y-2">
+                <p className="text-[11px] uppercase tracking-widest text-[#F3D37A] font-semibold">
                   Únete y Síguenos
                 </p>
                 <div className="flex flex-wrap gap-2">
@@ -159,9 +161,9 @@ export const Footer: React.FC = () => {
                         href={safeHref}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-[#FAF7F2]/20 bg-[#FAF7F2]/5 text-xs font-medium text-[#FAF7F2] hover:border-[#C9A962] hover:text-[#C9A962] transition-colors"
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-white/20 bg-white/[0.08] text-xs font-medium text-white hover:border-[#D4AF37] hover:text-[#F3D37A] transition-colors"
                       >
-                        <SocialPlatformIcon platform={soc.platform} className="w-3.5 h-3.5 text-[#C9A962] shrink-0" />
+                        <SocialPlatformIcon platform={soc.platform} className="w-3.5 h-3.5 text-[#F3D37A] shrink-0" />
                         <span>{soc.label}</span>
                         <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
                       </a>
@@ -175,8 +177,8 @@ export const Footer: React.FC = () => {
       </div>
 
       {/* Required Developer Signature */}
-      <div className="border-t border-[#FAF7F2]/10 bg-[#111113]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 text-center text-xs text-[#FAF7F2]/70">
+      <div className="border-t border-white/12 bg-black/75">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 text-center text-xs text-white/70">
           Desarrollado por Carlos Smith Zambrano Gonzalez – Desarrollo de Software |
           empresaalhadiqainvest@gmail.com | WhatsApp 0422-0273766
         </div>
