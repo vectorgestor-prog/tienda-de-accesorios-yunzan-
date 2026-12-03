@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
@@ -6,6 +6,7 @@ import {
   Clock,
   FileCheck2,
   FileText,
+  Lock,
   LogOut,
   Receipt,
   Shield,
@@ -14,13 +15,33 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { KYCStatus } from '../types';
-import { formatBytes, formatMoney, formatVes } from '../utils/formatters';
+import { formatBytes, formatMoney, formatVes, sanitizeUrl } from '../utils/formatters';
 import { getSignedKycUrl, uploadWebPImage } from '../utils/imageCompressor';
+
+function extractReadableError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (!raw) return fallback;
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed.error) {
+        const inner = parsed.error.toLowerCase();
+        if (inner.includes('permission') || inner.includes('insufficient')) {
+          return 'Permisos insuficientes o datos incompletos al guardar. Verifica tu sesión y que todos los campos obligatorios sean válidos.';
+        }
+        return parsed.error;
+      }
+    } catch {
+      // Ignore malformed JSON
+    }
+  }
+  return raw;
+}
 
 const KYC_LABELS: Record<KYCStatus, { label: string; desc: string; colorClass: string }> = {
   unsubmitted: {
     label: 'Sin verificar',
-    desc: 'Sube tu documento de identidad y selfie para activar beneficios mayoristas y despacho prioritario.',
+    desc: 'Completa tus datos de contacto, documento de identidad y selfie para activar beneficios mayoristas y despacho prioritario.',
     colorClass: 'text-[#18181B]/70',
   },
   pending: {
@@ -35,7 +56,7 @@ const KYC_LABELS: Record<KYCStatus, { label: string; desc: string; colorClass: s
   },
   rejected: {
     label: 'Requiere corrección',
-    desc: 'Por favor vuelve a cargar imágenes legibles de tu documento.',
+    desc: 'Por favor actualiza los datos indicados y vuelve a cargar imágenes legibles de tu documento.',
     colorClass: 'text-[#B91C1C]',
   },
 };
@@ -76,9 +97,40 @@ export const ClientPortalPage: React.FC = () => {
   const [selfiePreview, setSelfiePreview] = useState('');
   const [compressionNote, setCompressionNote] = useState('');
   const [savingMsg, setSavingMsg] = useState('');
+  const [savingError, setSavingError] = useState('');
   const [savingBusy, setSavingBusy] = useState(false);
+  const [uploadingField, setUploadingField] = useState<'front' | 'selfie' | null>(null);
+
+  const isDirtyRef = useRef(false);
+  const lastHydratedKeyRef = useRef('');
 
   useEffect(() => {
+    if (!authSession) {
+      isDirtyRef.current = false;
+      lastHydratedKeyRef.current = '';
+      setCrmForm({
+        full_name: '',
+        business_name: '',
+        phone: '',
+        address: '',
+        city: '',
+        document_type: 'V',
+        document_number: '',
+        kyc_id_front_path: '',
+        kyc_selfie_path: '',
+      });
+      setIdPreview('');
+      setSelfiePreview('');
+      return;
+    }
+
+    const syncKey = `${authSession.userId}::${myCrm?.updated_at || 'new'}`;
+    if (syncKey === lastHydratedKeyRef.current) return;
+    if (isDirtyRef.current && lastHydratedKeyRef.current.startsWith(`${authSession.userId}::`)) {
+      return;
+    }
+
+    lastHydratedKeyRef.current = syncKey;
     if (myCrm) {
       setCrmForm({
         full_name: myCrm.full_name,
@@ -91,12 +143,19 @@ export const ClientPortalPage: React.FC = () => {
         kyc_id_front_path: myCrm.kyc_id_front_path,
         kyc_selfie_path: myCrm.kyc_selfie_path,
       });
-      getSignedKycUrl(myCrm.kyc_id_front_path).then(setIdPreview);
-      getSignedKycUrl(myCrm.kyc_selfie_path).then(setSelfiePreview);
-    } else if (authSession) {
-      setCrmForm((prev) => ({ ...prev, full_name: authSession.fullName }));
+      void getSignedKycUrl(myCrm.kyc_id_front_path).then((url) => setIdPreview(sanitizeUrl(url)));
+      void getSignedKycUrl(myCrm.kyc_selfie_path).then((url) => setSelfiePreview(sanitizeUrl(url)));
+    } else {
+      setCrmForm((prev) => ({ ...prev, full_name: prev.full_name || authSession.fullName }));
     }
   }, [myCrm, authSession]);
+
+  const updateCrmField = <K extends keyof typeof crmForm>(key: K, value: (typeof crmForm)[K]) => {
+    isDirtyRef.current = true;
+    setSavingMsg('');
+    setSavingError('');
+    setCrmForm((prev) => ({ ...prev, [key]: value }));
+  };
 
   const handleGoogleSignIn = async () => {
     setAuthError('');
@@ -104,7 +163,7 @@ export const ClientPortalPage: React.FC = () => {
     try {
       await loginWithGoogle();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
+      setAuthError(extractReadableError(err, 'No se pudo iniciar sesión con Google.'));
     } finally {
       setAuthBusy(false);
     }
@@ -114,44 +173,80 @@ export const ClientPortalPage: React.FC = () => {
     field: 'kyc_id_front_path' | 'kyc_selfie_path',
     file: File | undefined
   ) => {
-    if (!file || !authSession) return;
+    if (!file || !authSession || myCrm?.kyc_status === 'verified') return;
+    const slot = field === 'kyc_id_front_path' ? 'front' : 'selfie';
+    setUploadingField(slot);
     setSavingMsg('');
+    setSavingError('');
     try {
       const { pathOrUrl, compressed } = await uploadWebPImage(
         file,
         'kyc-docs',
         authSession.userId
       );
+      const safePreview = sanitizeUrl(compressed.dataUrl);
+      isDirtyRef.current = true;
       setCrmForm((prev) => ({ ...prev, [field]: pathOrUrl }));
-      if (field === 'kyc_id_front_path') setIdPreview(compressed.dataUrl);
-      else setSelfiePreview(compressed.dataUrl);
+      if (field === 'kyc_id_front_path') setIdPreview(safePreview);
+      else setSelfiePreview(safePreview);
 
       setCompressionNote(
-        `Imagen comprimida a WebP (${compressed.width}x${compressed.height}px): ${formatBytes(
+        `Imagen optimizada a WebP (${compressed.width}x${compressed.height}px): ${formatBytes(
           compressed.originalBytes
         )} → ${formatBytes(compressed.compressedBytes)}`
       );
     } catch (err) {
-      setSavingMsg(err instanceof Error ? err.message : 'Error procesando imagen KYC.');
+      setSavingError(extractReadableError(err, 'Error procesando la imagen KYC.'));
+    } finally {
+      setUploadingField(null);
     }
   };
 
+  const isKycVerified = myCrm?.kyc_status === 'verified';
+  const kycReadinessChecks = [
+    { label: 'Nombre completo', ok: crmForm.full_name.trim().length >= 2 },
+    { label: 'Teléfono / WhatsApp', ok: crmForm.phone.trim().length >= 6 },
+    { label: 'Ciudad', ok: crmForm.city.trim().length >= 2 },
+    { label: 'Dirección de entrega', ok: crmForm.address.trim().length >= 5 },
+    { label: 'Documento (mín. 5 caract.)', ok: crmForm.document_number.trim().length >= 5 },
+    { label: 'Foto documento frontal', ok: crmForm.kyc_id_front_path.trim().length >= 20 },
+    { label: 'Selfie o comprobante', ok: crmForm.kyc_selfie_path.trim().length >= 20 },
+  ];
+  const isKycReady = kycReadinessChecks.every((item) => item.ok);
+
   const handleSaveCrmAndKyc = async (submitKycForReview: boolean) => {
-    setSavingBusy(true);
     setSavingMsg('');
+    setSavingError('');
+
+    if (crmForm.full_name.trim().length < 2) {
+      setSavingError('Ingresa tu nombre completo antes de guardar.');
+      return;
+    }
+
+    if (submitKycForReview && !isKycReady) {
+      const missing = kycReadinessChecks.filter((c) => !c.ok).map((c) => c.label);
+      setSavingError(`Completa los siguientes requisitos KYC antes de enviar: ${missing.join(', ')}.`);
+      return;
+    }
+
+    setSavingBusy(true);
     try {
-      await upsertMyCRMProfile({
+      const saved = await upsertMyCRMProfile({
         ...crmForm,
         kyc_status: submitKycForReview ? 'pending' : myCrm?.kyc_status || 'unsubmitted',
         kyc_submitted_at: submitKycForReview ? new Date().toISOString() : myCrm?.kyc_submitted_at,
       });
+      isDirtyRef.current = false;
+      lastHydratedKeyRef.current = `${authSession?.userId || ''}::${saved.updated_at}`;
       setSavingMsg(
         submitKycForReview
-          ? 'Perfil CRM guardado y documentos KYC enviados para verificación.'
-          : 'Datos CRM actualizados correctamente.'
+          ? 'Perfil guardado y documentos KYC enviados para verificación.'
+          : isKycVerified
+          ? 'Datos de contacto y entrega actualizados correctamente.'
+          : 'Datos guardados correctamente.'
       );
     } catch (err) {
-      setSavingMsg(err instanceof Error ? err.message : 'No se pudo guardar el perfil.');
+      setSavingError(extractReadableError(err, 'No se pudo guardar tu perfil.'));
     } finally {
       setSavingBusy(false);
     }
@@ -202,18 +297,21 @@ export const ClientPortalPage: React.FC = () => {
   const myOrders = orders.filter(
     (o) =>
       o.customer_user_id === authSession.userId ||
-      (myCrm && o.customer_phone === myCrm.phone)
+      (myCrm && myCrm.phone && o.customer_phone === myCrm.phone)
   );
   const myInvoices = invoices.filter(
     (inv) =>
       inv.customer_user_id === authSession.userId ||
-      (myCrm && inv.customer_phone === myCrm.phone)
+      (myCrm && myCrm.phone && inv.customer_phone === myCrm.phone)
   );
   const myTransactions = transactions.filter(
     (t) =>
       t.customer_user_id === authSession.userId ||
-      (myCrm && t.customer_phone === myCrm.phone)
+      (myCrm && myCrm.phone && t.customer_phone === myCrm.phone)
   );
+
+  const safeIdPreview = sanitizeUrl(idPreview);
+  const safeSelfiePreview = sanitizeUrl(selfiePreview);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -281,22 +379,38 @@ export const ClientPortalPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         {/* Left: CRM Profile + KYC Upload */}
         <div className="lg:col-span-7 bg-white border border-[#18181B]/10 rounded-xl p-6 space-y-5">
-          <div className="flex items-center gap-2 pb-3 border-b border-[#18181B]/10">
-            <UserCheck className="w-5 h-5 text-[#9A7B36]" />
-            <h2 className="font-serif text-xl font-semibold text-[#18181B]">
-              Datos CRM y Verificación KYC
-            </h2>
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#18181B]/10">
+            <div className="flex items-center gap-2">
+              <UserCheck className="w-5 h-5 text-[#9A7B36]" />
+              <h2 className="font-serif text-xl font-semibold text-[#18181B]">
+                Datos CRM y Verificación KYC
+              </h2>
+            </div>
+            {isKycVerified && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
+                <Lock className="w-3 h-3" />
+                Identidad Bloqueada
+              </span>
+            )}
           </div>
+
+          {isKycVerified && (
+            <div className="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-900">
+              Tus documentos de identidad verificados permanecen protegidos y bloqueados contra alteraciones.
+              Puedes actualizar libremente tus datos de contacto y dirección de entrega.
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                Nombre completo
+                Nombre completo *
               </label>
               <input
                 type="text"
+                maxLength={160}
                 value={crmForm.full_name}
-                onChange={(e) => setCrmForm({ ...crmForm, full_name: e.target.value })}
+                onChange={(e) => updateCrmField('full_name', e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
               />
             </div>
@@ -307,8 +421,9 @@ export const ClientPortalPage: React.FC = () => {
               </label>
               <input
                 type="text"
+                maxLength={160}
                 value={crmForm.business_name}
-                onChange={(e) => setCrmForm({ ...crmForm, business_name: e.target.value })}
+                onChange={(e) => updateCrmField('business_name', e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
               />
             </div>
@@ -319,13 +434,11 @@ export const ClientPortalPage: React.FC = () => {
               </label>
               <select
                 value={crmForm.document_type}
+                disabled={isKycVerified}
                 onChange={(e) =>
-                  setCrmForm({
-                    ...crmForm,
-                    document_type: e.target.value as 'V' | 'E' | 'J' | 'Pasaporte',
-                  })
+                  updateCrmField('document_type', e.target.value as 'V' | 'E' | 'J' | 'Pasaporte')
                 }
-                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <option value="V">Cédula (V)</option>
                 <option value="E">Extranjero (E)</option>
@@ -340,10 +453,12 @@ export const ClientPortalPage: React.FC = () => {
               </label>
               <input
                 type="text"
+                maxLength={40}
+                disabled={isKycVerified}
                 value={crmForm.document_number}
-                onChange={(e) => setCrmForm({ ...crmForm, document_number: e.target.value })}
+                onChange={(e) => updateCrmField('document_number', e.target.value)}
                 placeholder="Ej. 19.482.310"
-                className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
+                className="w-full px-3 py-2 text-sm font-mono bg-[#FAF7F2] border border-[#18181B]/15 rounded-md disabled:opacity-60 disabled:cursor-not-allowed"
               />
             </div>
 
@@ -353,8 +468,10 @@ export const ClientPortalPage: React.FC = () => {
               </label>
               <input
                 type="tel"
+                maxLength={40}
                 value={crmForm.phone}
-                onChange={(e) => setCrmForm({ ...crmForm, phone: e.target.value })}
+                onChange={(e) => updateCrmField('phone', e.target.value)}
+                placeholder="Ej. 0424-0000000"
                 className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
               />
             </div>
@@ -363,8 +480,10 @@ export const ClientPortalPage: React.FC = () => {
               <label className="block text-xs font-medium text-[#18181B]/75 mb-1">Ciudad</label>
               <input
                 type="text"
+                maxLength={100}
                 value={crmForm.city}
-                onChange={(e) => setCrmForm({ ...crmForm, city: e.target.value })}
+                onChange={(e) => updateCrmField('city', e.target.value)}
+                placeholder="Ej. Caracas"
                 className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
               />
             </div>
@@ -375,8 +494,9 @@ export const ClientPortalPage: React.FC = () => {
               </label>
               <input
                 type="text"
+                maxLength={400}
                 value={crmForm.address}
-                onChange={(e) => setCrmForm({ ...crmForm, address: e.target.value })}
+                onChange={(e) => updateCrmField('address', e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
               />
             </div>
@@ -392,16 +512,26 @@ export const ClientPortalPage: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <label className="block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center cursor-pointer hover:border-[#C9A962] bg-[#FAF7F2]">
+              <label
+                className={`block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center bg-[#FAF7F2] ${
+                  isKycVerified || uploadingField !== null
+                    ? 'opacity-75 cursor-not-allowed'
+                    : 'cursor-pointer hover:border-[#C9A962]'
+                }`}
+              >
                 <input
                   type="file"
                   accept="image/*"
+                  disabled={isKycVerified || uploadingField !== null}
                   className="hidden"
-                  onChange={(e) => handleKycUpload('kyc_id_front_path', e.target.files?.[0])}
+                  onChange={(e) => {
+                    void handleKycUpload('kyc_id_front_path', e.target.files?.[0]);
+                    e.currentTarget.value = '';
+                  }}
                 />
-                {idPreview ? (
+                {safeIdPreview ? (
                   <img
-                    src={idPreview}
+                    src={safeIdPreview}
                     alt="Documento de identidad"
                     className="w-full h-28 object-cover rounded mb-2"
                   />
@@ -409,20 +539,30 @@ export const ClientPortalPage: React.FC = () => {
                   <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
                 )}
                 <span className="text-xs font-medium text-[#18181B]">
-                  Cédula / RIF Frontal
+                  {uploadingField === 'front' ? 'Optimizando imagen...' : 'Cédula / RIF Frontal'}
                 </span>
               </label>
 
-              <label className="block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center cursor-pointer hover:border-[#C9A962] bg-[#FAF7F2]">
+              <label
+                className={`block border border-dashed border-[#18181B]/25 rounded-lg p-4 text-center bg-[#FAF7F2] ${
+                  isKycVerified || uploadingField !== null
+                    ? 'opacity-75 cursor-not-allowed'
+                    : 'cursor-pointer hover:border-[#C9A962]'
+                }`}
+              >
                 <input
                   type="file"
                   accept="image/*"
+                  disabled={isKycVerified || uploadingField !== null}
                   className="hidden"
-                  onChange={(e) => handleKycUpload('kyc_selfie_path', e.target.files?.[0])}
+                  onChange={(e) => {
+                    void handleKycUpload('kyc_selfie_path', e.target.files?.[0]);
+                    e.currentTarget.value = '';
+                  }}
                 />
-                {selfiePreview ? (
+                {safeSelfiePreview ? (
                   <img
-                    src={selfiePreview}
+                    src={safeSelfiePreview}
                     alt="Selfie con documento"
                     className="w-full h-28 object-cover rounded mb-2"
                   />
@@ -430,16 +570,44 @@ export const ClientPortalPage: React.FC = () => {
                   <Upload className="w-6 h-6 text-[#9A7B36] mx-auto mb-2" />
                 )}
                 <span className="text-xs font-medium text-[#18181B]">
-                  Selfie o Comprobante Comercial
+                  {uploadingField === 'selfie'
+                    ? 'Optimizando imagen...'
+                    : 'Selfie o Comprobante Comercial'}
                 </span>
               </label>
             </div>
 
+            {!isKycVerified && (
+              <div className="p-3 rounded-lg bg-[#FAF7F2] border border-[#18181B]/10">
+                <p className="text-[11px] font-semibold text-[#18181B]/75 mb-1.5">
+                  Requisitos para verificación KYC:
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                  {kycReadinessChecks.map((check) => (
+                    <span
+                      key={check.label}
+                      className={`text-[11px] flex items-center gap-1.5 ${
+                        check.ok ? 'text-emerald-700 font-medium' : 'text-[#18181B]/55'
+                      }`}
+                    >
+                      <span>{check.ok ? '✓' : '○'}</span>
+                      <span>{check.label}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {compressionNote && (
               <p className="text-xs font-mono text-emerald-700">{compressionNote}</p>
             )}
+            {savingError && (
+              <p className="text-xs font-medium text-[#B91C1C] bg-red-50 p-2.5 rounded border border-red-200">
+                {savingError}
+              </p>
+            )}
             {savingMsg && (
-              <p className="text-xs font-medium text-[#9A7B36] bg-[#FAF7F2] p-2.5 rounded border border-[#C9A962]/40">
+              <p className="text-xs font-medium text-emerald-800 bg-emerald-50 p-2.5 rounded border border-emerald-200">
                 {savingMsg}
               </p>
             )}
@@ -448,20 +616,30 @@ export const ClientPortalPage: React.FC = () => {
           <div className="flex flex-wrap gap-3 pt-2">
             <button
               type="button"
-              disabled={savingBusy}
+              disabled={savingBusy || uploadingField !== null}
               onClick={() => handleSaveCrmAndKyc(false)}
-              className="px-4 py-2.5 rounded-md border border-[#18181B]/20 text-xs font-semibold text-[#18181B] hover:bg-[#F3EDE2] cursor-pointer"
+              className="px-4 py-2.5 rounded-md border border-[#18181B]/20 text-xs font-semibold text-[#18181B] hover:bg-[#F3EDE2] disabled:opacity-45 cursor-pointer"
             >
-              Guardar Datos
+              {savingBusy
+                ? 'Guardando...'
+                : isKycVerified
+                ? 'Guardar Datos de Entrega'
+                : 'Guardar Datos'}
             </button>
-            <button
-              type="button"
-              disabled={savingBusy || !crmForm.document_number}
-              onClick={() => handleSaveCrmAndKyc(true)}
-              className="px-5 py-2.5 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] disabled:opacity-45 cursor-pointer"
-            >
-              Enviar Verificación KYC
-            </button>
+            {!isKycVerified && (
+              <button
+                type="button"
+                disabled={savingBusy || uploadingField !== null || !isKycReady}
+                onClick={() => handleSaveCrmAndKyc(true)}
+                className="px-5 py-2.5 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] disabled:opacity-45 cursor-pointer"
+              >
+                {kycStatus === 'pending'
+                  ? 'Actualizar Verificación KYC'
+                  : kycStatus === 'rejected'
+                  ? 'Reenviar Verificación KYC'
+                  : 'Enviar Verificación KYC'}
+              </button>
+            )}
           </div>
         </div>
 

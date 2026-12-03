@@ -27,6 +27,13 @@ const IMG_EXTENSIONS = assetPath('src/assets/images/product_extensiones_cabello_
 const IMG_HAIRPINS = assetPath('src/assets/images/product_tiara_perlas_oro_1796160451401.jpg');
 const IMG_SILK_CARE = assetPath('src/assets/images/product_scrunchies_seda_1796160453141.jpg');
 
+export const LEGACY_DEFAULT_STORE_ADDRESS =
+  'Av. Principal de Sabana Grande, Centro Comercial Yunzan, Local 12, Caracas, Venezuela';
+export const LEGACY_DEFAULT_STORE_COORDS = { lat: 10.4959, lng: -66.8781 } as const;
+
+export const DEFAULT_STORE_ADDRESS = 'F3HM+X3M Caracas, Distrito Capital, Venezuela';
+export const DEFAULT_STORE_COORDS = { lat: 10.479972, lng: -66.917328 } as const;
+
 export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [];
 
 export const DEFAULT_SETTINGS: StoreSettings = {
@@ -42,10 +49,9 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   primary_color: '#C9A962',
   secondary_color: '#18181B',
   background_color: '#FAF7F2',
-  store_address:
-    'Av. Principal de Sabana Grande, Centro Comercial Yunzan, Local 12, Caracas, Venezuela',
-  store_lat: 10.4959,
-  store_lng: -66.8781,
+  store_address: DEFAULT_STORE_ADDRESS,
+  store_lat: DEFAULT_STORE_COORDS.lat,
+  store_lng: DEFAULT_STORE_COORDS.lng,
   store_hours: 'Lunes a Sábado: 9:00 AM – 6:30 PM',
   flash_sale_end: new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString(),
   fiscal_razon_social: 'Adornos Elegantes Yunzan C.A.',
@@ -511,8 +517,7 @@ export const SEED_INVOICES: Invoice[] = [
     order_source: 'Web Oficial',
     issuer_razon_social: 'Adornos Elegantes Yunzan C.A.',
     issuer_rif: 'J-50482910-3',
-    issuer_address:
-      'Av. Principal de Sabana Grande, Centro Comercial Yunzan, Local 12, Caracas, Venezuela',
+    issuer_address: DEFAULT_STORE_ADDRESS,
     issuer_phone: '+58 424-5088648',
     customer_user_id: 'demo-client-1',
     customer_name: 'Cliente Demo Uno',
@@ -549,8 +554,7 @@ export const SEED_INVOICES: Invoice[] = [
     order_source: 'Web Oficial',
     issuer_razon_social: 'Adornos Elegantes Yunzan C.A.',
     issuer_rif: 'J-50482910-3',
-    issuer_address:
-      'Av. Principal de Sabana Grande, Centro Comercial Yunzan, Local 12, Caracas, Venezuela',
+    issuer_address: DEFAULT_STORE_ADDRESS,
     issuer_phone: '+58 424-5088648',
     customer_user_id: 'demo-client-1',
     customer_name: 'Cliente Demo Uno',

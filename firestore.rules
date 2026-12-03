@@ -56,6 +56,29 @@ service cloud.firestore {
       return (val is int || val is float) && val >= 0;
     }
 
+    function isSafeKycMedia(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (
+          val == '' ||
+          val.matches('^https://.+') ||
+          val.matches('^data:image/(webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$')
+        );
+    }
+
+    function isCompleteKycSubmission(data) {
+      return isStr(data.full_name, 2, 160)
+        && isStr(data.phone, 6, 40)
+        && isStr(data.city, 2, 100)
+        && isStr(data.address, 5, 400)
+        && isStr(data.document_number, 5, 40)
+        && isStr(data.kyc_id_front_path, 20, 350000)
+        && isStr(data.kyc_selfie_path, 20, 350000)
+        && data.kyc_submitted_at is string
+        && data.kyc_submitted_at.size() >= 10
+        && data.kyc_submitted_at.size() <= 64;
+    }
+
     // -------------------------------------------------------------------------
     // Validation Blueprints (Strict Schema + Keys + Bounds + Types)
     // -------------------------------------------------------------------------
@@ -418,8 +441,9 @@ service cloud.firestore {
         && data.segment in ['Minorista', 'Mayorista', 'VIP']
         && data.kyc_status in ['unsubmitted', 'pending', 'verified', 'rejected']
         && isStr(data.kyc_rejection_reason, 0, 300)
-        && isStr(data.kyc_id_front_path, 0, 350000)
-        && isStr(data.kyc_selfie_path, 0, 350000)
+        && isSafeKycMedia(data.kyc_id_front_path, 350000)
+        && isSafeKycMedia(data.kyc_selfie_path, 350000)
+        && (data.kyc_id_front_path.size() + data.kyc_selfie_path.size() <= 700000)
         && isNullableStr(data.kyc_submitted_at, 64)
         && isNullableStr(data.kyc_verified_at, 64)
         && isNonNegNum(data.credit_limit)
@@ -661,7 +685,8 @@ service cloud.firestore {
       allow get: if isValidId(crmId) && (isAdmin() || (isVerifiedUser() && existing().user_id == request.auth.uid));
       allow list: if isAdmin() || (isVerifiedUser() && resource.data.user_id == request.auth.uid);
       allow create: if isValidId(crmId)
-        && isVerifiedUser()
+        && (isVerifiedUser() || isAdmin())
+        && crmId == 'crm-' + request.auth.uid
         && isValidCrmCustomer(incoming())
         && incoming().id == crmId
         && incoming().user_id == request.auth.uid
@@ -671,6 +696,7 @@ service cloud.firestore {
         && incoming().kyc_rejection_reason == ''
         && incoming().kyc_verified_at == null
         && incoming().kyc_status in ['unsubmitted', 'pending']
+        && (incoming().kyc_status != 'pending' || isCompleteKycSubmission(incoming()))
         && incoming().tags.size() == 0
         && incoming().internal_notes == ''
         && incoming().createdAt == request.time
@@ -680,30 +706,75 @@ service cloud.firestore {
         && isValidCrmCustomer(incoming())
         && incoming().id == existing().id
         && incoming().user_id == existing().user_id
+        && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
         && incoming().created_at == existing().created_at
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'segment', 'credit_limit', 'discount_percent', 'tags', 'internal_notes',
-            'kyc_status', 'kyc_rejection_reason', 'kyc_verified_at', 'updated_at', 'updatedAt'
-          ])) ||
+          (
+            isAdmin()
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'segment', 'credit_limit', 'discount_percent', 'tags', 'internal_notes',
+              'kyc_status', 'kyc_rejection_reason', 'kyc_verified_at', 'updated_at', 'updatedAt'
+            ])
+            && (
+              incoming().kyc_status != 'rejected' ||
+              (isStr(incoming().kyc_rejection_reason, 3, 300) && incoming().kyc_verified_at == null)
+            )
+            && (
+              incoming().kyc_status != 'verified' ||
+              (
+                incoming().kyc_rejection_reason == '' &&
+                incoming().kyc_verified_at is string &&
+                incoming().kyc_verified_at.size() >= 10
+              )
+            )
+          ) ||
           (
             existing().user_id == request.auth.uid
-            && existing().kyc_status != 'verified'
             && incoming().segment == existing().segment
             && incoming().credit_limit == existing().credit_limit
             && incoming().discount_percent == existing().discount_percent
             && incoming().tags == existing().tags
             && incoming().internal_notes == existing().internal_notes
-            && incoming().kyc_rejection_reason == existing().kyc_rejection_reason
             && incoming().kyc_verified_at == existing().kyc_verified_at
-            && incoming().kyc_status in ['unsubmitted', 'pending']
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'full_name', 'business_name', 'phone', 'address', 'city',
-              'document_type', 'document_number', 'kyc_id_front_path', 'kyc_selfie_path',
-              'kyc_status', 'kyc_submitted_at', 'updated_at', 'updatedAt'
-            ])
+            && (
+              (
+                existing().kyc_status == 'verified'
+                && incoming().kyc_status == existing().kyc_status
+                && incoming().kyc_rejection_reason == existing().kyc_rejection_reason
+                && incoming().document_type == existing().document_type
+                && incoming().document_number == existing().document_number
+                && incoming().kyc_id_front_path == existing().kyc_id_front_path
+                && incoming().kyc_selfie_path == existing().kyc_selfie_path
+                && incoming().kyc_submitted_at == existing().kyc_submitted_at
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'full_name', 'business_name', 'phone', 'address', 'city',
+                  'updated_at', 'updatedAt'
+                ])
+              ) ||
+              (
+                existing().kyc_status != 'verified'
+                && (
+                  incoming().kyc_status in ['unsubmitted', 'pending'] ||
+                  (existing().kyc_status == 'rejected' && incoming().kyc_status == 'rejected')
+                )
+                && (
+                  incoming().kyc_rejection_reason == existing().kyc_rejection_reason ||
+                  (
+                    existing().kyc_status == 'rejected' &&
+                    incoming().kyc_status == 'pending' &&
+                    incoming().kyc_rejection_reason == ''
+                  )
+                )
+                && (incoming().kyc_status != 'pending' || isCompleteKycSubmission(incoming()))
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'full_name', 'business_name', 'phone', 'address', 'city',
+                  'document_type', 'document_number', 'kyc_id_front_path', 'kyc_selfie_path',
+                  'kyc_status', 'kyc_rejection_reason', 'kyc_submitted_at', 'updated_at', 'updatedAt'
+                ])
+              )
+            )
           )
         );
       allow delete: if isValidId(crmId) && isAdmin();

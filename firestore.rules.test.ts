@@ -104,4 +104,28 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedResult: 'PERMISSION_DENIED',
     payload: { status: 'Entregado' },
   },
+  {
+    id: 13,
+    name: 'Incomplete or Unsafe-URI KYC Submission',
+    collectionPath: 'crm_customers/crm-user1',
+    operation: 'update',
+    expectedResult: 'PERMISSION_DENIED',
+    payload: { kyc_status: 'pending', document_number: '', kyc_id_front_path: 'javascript:alert(1)' },
+  },
+  {
+    id: 14,
+    name: 'Verified KYC Document Number Tamper',
+    collectionPath: 'crm_customers/crm-verified-user',
+    operation: 'update',
+    expectedResult: 'PERMISSION_DENIED',
+    payload: { document_number: '99.999.999' },
+  },
+  {
+    id: 15,
+    name: 'CRM Canonical Document ID Bypass',
+    collectionPath: 'crm_customers/crm-arbitrary-extra',
+    operation: 'create',
+    expectedResult: 'PERMISSION_DENIED',
+    payload: { id: 'crm-arbitrary-extra', user_id: 'user1' },
+  },
 ];

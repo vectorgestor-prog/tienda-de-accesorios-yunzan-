@@ -10,6 +10,7 @@ import {
 } from '@vis.gl/react-google-maps';
 import { Clock, ExternalLink, LocateFixed, MapPin, Navigation } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { DEFAULT_STORE_COORDS } from '../data/seedData';
 import { captureStoreLocationWithAddress, MAPS_API_KEY } from '../utils/storeLocation';
 
 interface HQMarkerProps {
@@ -76,8 +77,8 @@ export const StoreLocationPreviewMap: React.FC<StoreLocationPreviewMapProps> = (
   hours,
   onSelectCoordinates,
 }) => {
-  const safeLat = Number.isFinite(lat) ? lat : 10.4959;
-  const safeLng = Number.isFinite(lng) ? lng : -66.8781;
+  const safeLat = Number.isFinite(lat) ? lat : DEFAULT_STORE_COORDS.lat;
+  const safeLng = Number.isFinite(lng) ? lng : DEFAULT_STORE_COORDS.lng;
 
   if (!MAPS_API_KEY) {
     return (
@@ -132,8 +133,12 @@ export const StoreLocationMap: React.FC = () => {
   const [locError, setLocError] = useState('');
 
   const position = {
-    lat: Number(settings.store_lat) || 10.4959,
-    lng: Number(settings.store_lng) || -66.8781,
+    lat: Number.isFinite(Number(settings.store_lat))
+      ? Number(settings.store_lat)
+      : DEFAULT_STORE_COORDS.lat,
+    lng: Number.isFinite(Number(settings.store_lng))
+      ? Number(settings.store_lng)
+      : DEFAULT_STORE_COORDS.lng,
   };
 
   const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${position.lat},${position.lng}`;

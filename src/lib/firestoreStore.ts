@@ -658,9 +658,10 @@ export async function saveBannerInFirestore(banner: Banner): Promise<void> {
 }
 
 export async function deleteBannerInFirestore(id: string): Promise<void> {
-  const path = `banners/${id}`;
+  const safeId = sanitizeFirestoreDocId(id, 'ban');
+  const path = `banners/${safeId}`;
   try {
-    await deleteDoc(doc(db, 'banners', id));
+    await deleteDoc(doc(db, 'banners', safeId));
   } catch (error) {
     if (isOfflineNetworkError(error)) throw error;
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -919,32 +920,122 @@ export async function updateInvoiceStatusInFirestore(
   }
 }
 
+function sanitizeKycMediaUrl(raw: unknown): string {
+  const val = String(raw || '').trim();
+  if (!val) return '';
+  if (
+    val.startsWith('https://') ||
+    /^data:image\/(?:webp|jpeg|jpg|png);base64,[A-Za-z0-9+/=]+$/i.test(val)
+  ) {
+    return val;
+  }
+  throw new Error('Formato de imagen KYC no permitido. Usa imágenes WebP, JPG o PNG.');
+}
+
+function normalizeDocType(raw: unknown): CRMCustomer['document_type'] {
+  if (raw === 'V' || raw === 'E' || raw === 'J' || raw === 'Pasaporte') return raw;
+  return 'V';
+}
+
 export async function upsertCrmCustomerInFirestore(customer: CRMCustomer): Promise<void> {
-  const path = `crm_customers/${customer.id}`;
-  const ref = doc(db, 'crm_customers', customer.id);
+  const safeId = sanitizeFirestoreDocId(customer.id, 'crm');
+  const safeUserId = sanitizeFirestoreDocId(customer.user_id, 'user');
+  const path = `crm_customers/${safeId}`;
+  const ref = doc(db, 'crm_customers', safeId);
+
+  const safeFront = sanitizeKycMediaUrl(customer.kyc_id_front_path);
+  const safeSelfie = sanitizeKycMediaUrl(customer.kyc_selfie_path);
+  if (safeFront.length > 350_000 || safeSelfie.length > 350_000) {
+    throw new Error('Cada fotografía KYC debe pesar menos de 350 KB optimizada.');
+  }
+  if (safeFront.length + safeSelfie.length > 680_000) {
+    throw new Error(
+      'Las dos fotografías KYC juntas superan el límite por documento en la nube (680 KB máx.). Vuelve a cargar una imagen más ligera.'
+    );
+  }
+
+  const nowIso = (customer.updated_at || new Date().toISOString()).slice(0, 64);
+  const createdIso = (customer.created_at || nowIso).slice(0, 64);
+  const safeFullName = String(customer.full_name || '').trim().slice(0, 160) || 'Cliente Yunzan';
+  const safeBusinessName = String(customer.business_name || '').trim().slice(0, 160);
+  const safePhone = String(customer.phone || '').trim().slice(0, 40);
+  const safeAddress = String(customer.address || '').trim().slice(0, 400);
+  const safeCity = String(customer.city || '').trim().slice(0, 100);
+  const safeDocType = normalizeDocType(customer.document_type);
+  const safeDocNumber = String(customer.document_number || '').trim().slice(0, 40);
+  const safeEmail = String(customer.email || '').trim().toLowerCase().slice(0, 200);
+  const safeSubmittedAt = customer.kyc_submitted_at
+    ? String(customer.kyc_submitted_at).trim().slice(0, 64)
+    : null;
+
   try {
     const existing = await getDoc(ref);
     if (existing.exists()) {
-      await updateDoc(ref, {
-        full_name: customer.full_name,
-        business_name: customer.business_name,
-        phone: customer.phone,
-        address: customer.address,
-        city: customer.city,
-        document_type: customer.document_type,
-        document_number: customer.document_number,
-        kyc_id_front_path: customer.kyc_id_front_path,
-        kyc_selfie_path: customer.kyc_selfie_path,
-        kyc_status: customer.kyc_status,
-        kyc_submitted_at: customer.kyc_submitted_at ?? null,
-        updated_at: customer.updated_at,
-        updatedAt: serverTimestamp(),
-      });
+      const existingData = existing.data() as Record<string, unknown>;
+      if (existingData.kyc_status === 'verified') {
+        await updateDoc(ref, {
+          full_name: safeFullName,
+          business_name: safeBusinessName,
+          phone: safePhone,
+          address: safeAddress,
+          city: safeCity,
+          updated_at: nowIso,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const nextStatus =
+          customer.kyc_status === 'pending' ||
+          customer.kyc_status === 'unsubmitted' ||
+          (existingData.kyc_status === 'rejected' && customer.kyc_status === 'rejected')
+            ? customer.kyc_status
+            : 'unsubmitted';
+
+        const updatePayload: Record<string, unknown> = {
+          full_name: safeFullName,
+          business_name: safeBusinessName,
+          phone: safePhone,
+          address: safeAddress,
+          city: safeCity,
+          document_type: safeDocType,
+          document_number: safeDocNumber,
+          kyc_id_front_path: safeFront,
+          kyc_selfie_path: safeSelfie,
+          kyc_status: nextStatus,
+          kyc_submitted_at: safeSubmittedAt,
+          updated_at: nowIso,
+          updatedAt: serverTimestamp(),
+        };
+        if (existingData.kyc_status === 'rejected' && nextStatus === 'pending') {
+          updatePayload.kyc_rejection_reason = '';
+        }
+        await updateDoc(ref, updatePayload);
+      }
     } else {
+      const createStatus = customer.kyc_status === 'pending' ? 'pending' : 'unsubmitted';
       await setDoc(ref, {
-        ...customer,
-        kyc_submitted_at: customer.kyc_submitted_at ?? null,
-        kyc_verified_at: customer.kyc_verified_at ?? null,
+        id: safeId,
+        user_id: safeUserId,
+        email: safeEmail,
+        full_name: safeFullName,
+        business_name: safeBusinessName,
+        phone: safePhone,
+        address: safeAddress,
+        city: safeCity,
+        document_type: safeDocType,
+        document_number: safeDocNumber,
+        segment: 'Minorista',
+        kyc_status: createStatus,
+        kyc_rejection_reason: '',
+        kyc_id_front_path: safeFront,
+        kyc_selfie_path: safeSelfie,
+        kyc_submitted_at: createStatus === 'pending' ? safeSubmittedAt || nowIso : null,
+        kyc_verified_at: null,
+        credit_limit: 0,
+        discount_percent: 0,
+        tags: [],
+        internal_notes: '',
+        created_at: createdIso,
+        updated_at: nowIso,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -959,25 +1050,53 @@ export async function adminUpdateCrmCustomerInFirestore(
   id: string,
   patch: Partial<CRMCustomer>
 ): Promise<void> {
-  const path = `crm_customers/${id}`;
+  const safeId = sanitizeFirestoreDocId(id, 'crm');
+  const path = `crm_customers/${safeId}`;
   const now = new Date().toISOString();
   const payload: Record<string, unknown> = {
     updated_at: now,
     updatedAt: serverTimestamp(),
   };
-  if (patch.segment !== undefined) payload.segment = patch.segment;
-  if (patch.credit_limit !== undefined) payload.credit_limit = patch.credit_limit;
-  if (patch.discount_percent !== undefined) payload.discount_percent = patch.discount_percent;
-  if (patch.tags !== undefined) payload.tags = patch.tags;
-  if (patch.internal_notes !== undefined) payload.internal_notes = patch.internal_notes;
-  if (patch.kyc_status !== undefined) payload.kyc_status = patch.kyc_status;
-  if (patch.kyc_rejection_reason !== undefined) {
-    payload.kyc_rejection_reason = patch.kyc_rejection_reason;
+  if (patch.segment !== undefined) {
+    payload.segment =
+      patch.segment === 'Mayorista' || patch.segment === 'VIP' ? patch.segment : 'Minorista';
   }
-  if (patch.kyc_verified_at !== undefined) payload.kyc_verified_at = patch.kyc_verified_at;
+  if (patch.credit_limit !== undefined) {
+    payload.credit_limit = Math.max(0, Number(patch.credit_limit) || 0);
+  }
+  if (patch.discount_percent !== undefined) {
+    payload.discount_percent = Math.min(60, Math.max(0, Number(patch.discount_percent) || 0));
+  }
+  if (patch.tags !== undefined) {
+    payload.tags = Array.isArray(patch.tags)
+      ? patch.tags.map((t) => String(t || '').trim().slice(0, 60)).filter(Boolean).slice(0, 20)
+      : [];
+  }
+  if (patch.internal_notes !== undefined) {
+    payload.internal_notes = String(patch.internal_notes || '').trim().slice(0, 1000);
+  }
+  if (patch.kyc_status !== undefined) {
+    payload.kyc_status = patch.kyc_status;
+    if (patch.kyc_status === 'verified') {
+      payload.kyc_rejection_reason = '';
+      payload.kyc_verified_at = (patch.kyc_verified_at || now).slice(0, 64);
+    } else if (patch.kyc_status === 'rejected') {
+      const reason = String(patch.kyc_rejection_reason || '').trim().slice(0, 300);
+      if (reason.length < 3) {
+        throw new Error('Debes indicar un motivo de rechazo (mínimo 3 caracteres).');
+      }
+      payload.kyc_rejection_reason = reason;
+      payload.kyc_verified_at = null;
+    }
+  } else if (patch.kyc_rejection_reason !== undefined) {
+    payload.kyc_rejection_reason = String(patch.kyc_rejection_reason || '').trim().slice(0, 300);
+  }
+  if (patch.kyc_status === undefined && patch.kyc_verified_at !== undefined) {
+    payload.kyc_verified_at = patch.kyc_verified_at ? String(patch.kyc_verified_at).slice(0, 64) : null;
+  }
 
   try {
-    await updateDoc(doc(db, 'crm_customers', id), payload);
+    await updateDoc(doc(db, 'crm_customers', safeId), payload);
   } catch (error) {
     if (isOfflineNetworkError(error)) throw error;
     handleFirestoreError(error, OperationType.UPDATE, path);

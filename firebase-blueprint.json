@@ -331,10 +331,10 @@
     },
     "CRMCustomer": {
       "title": "CRMCustomer",
-      "description": "Perfil CRM y KYC privado del cliente",
+      "description": "Perfil CRM y KYC privado del cliente con ID canónico crm-{uid} y bloqueo de identidad tras verificación",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^crm-[a-zA-Z0-9_\\-]+$" },
         "user_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "format": "email", "maxLength": 200 },
         "full_name": { "type": "string", "minLength": 1, "maxLength": 160 },
@@ -347,8 +347,8 @@
         "segment": { "type": "string", "enum": ["Minorista", "Mayorista", "VIP"] },
         "kyc_status": { "type": "string", "enum": ["unsubmitted", "pending", "verified", "rejected"] },
         "kyc_rejection_reason": { "type": "string", "maxLength": 300 },
-        "kyc_id_front_path": { "type": "string", "maxLength": 350000 },
-        "kyc_selfie_path": { "type": "string", "maxLength": 350000 },
+        "kyc_id_front_path": { "type": "string", "maxLength": 350000, "description": "Imagen WebP/JPEG en Data URL o HTTPS" },
+        "kyc_selfie_path": { "type": "string", "maxLength": 350000, "description": "Selfie o comprobante WebP/JPEG en Data URL o HTTPS" },
         "kyc_submitted_at": { "type": "string", "maxLength": 64 },
         "kyc_verified_at": { "type": "string", "maxLength": 64 },
         "credit_limit": { "type": "number" },

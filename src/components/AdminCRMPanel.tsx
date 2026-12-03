@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileCheck2,
+  Maximize2,
   MessageCircle,
   Search,
   ShieldCheck,
@@ -11,8 +12,22 @@ import {
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { CRMCustomer, CustomerSegment, KYCStatus } from '../types';
-import { buildCustomerWhatsAppUrl, formatMoney } from '../utils/formatters';
+import { buildCustomerWhatsAppUrl, formatMoney, sanitizeUrl } from '../utils/formatters';
 import { getSignedKycUrl } from '../utils/imageCompressor';
+
+function extractAdminReadableError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (!raw) return fallback;
+  if (raw.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed.error) return parsed.error;
+    } catch {
+      // Ignore parse error
+    }
+  }
+  return raw;
+}
 
 export const AdminCRMPanel: React.FC = () => {
   const { crmCustomers, orders, adminUpdateCRMCustomer, settings } = useStore();
@@ -21,6 +36,7 @@ export const AdminCRMPanel: React.FC = () => {
   const [selectedClient, setSelectedClient] = useState<CRMCustomer | null>(null);
   const [signedFrontUrl, setSignedFrontUrl] = useState('');
   const [signedSelfieUrl, setSignedSelfieUrl] = useState('');
+  const [previewModal, setPreviewModal] = useState<{ title: string; url: string } | null>(null);
 
   // Editable personalized client control fields
   const [segment, setSegment] = useState<CustomerSegment>('Minorista');
@@ -30,6 +46,8 @@ export const AdminCRMPanel: React.FC = () => {
   const [internalNotes, setInternalNotes] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const [statusFeedback, setStatusFeedback] = useState('');
+  const [statusError, setStatusError] = useState('');
+  const [savingBusy, setSavingBusy] = useState(false);
 
   useEffect(() => {
     if (!selectedClient) return;
@@ -40,9 +58,14 @@ export const AdminCRMPanel: React.FC = () => {
     setInternalNotes(selectedClient.internal_notes);
     setRejectionReason(selectedClient.kyc_rejection_reason);
     setStatusFeedback('');
+    setStatusError('');
 
-    getSignedKycUrl(selectedClient.kyc_id_front_path).then(setSignedFrontUrl);
-    getSignedKycUrl(selectedClient.kyc_selfie_path).then(setSignedSelfieUrl);
+    void getSignedKycUrl(selectedClient.kyc_id_front_path).then((u) =>
+      setSignedFrontUrl(sanitizeUrl(u))
+    );
+    void getSignedKycUrl(selectedClient.kyc_selfie_path).then((u) =>
+      setSignedSelfieUrl(sanitizeUrl(u))
+    );
   }, [selectedClient]);
 
   const filtered = crmCustomers.filter((c) => {
@@ -55,29 +78,55 @@ export const AdminCRMPanel: React.FC = () => {
   });
 
   const handleSaveControls = async (nextKyc?: KYCStatus) => {
-    if (!selectedClient) return;
+    if (!selectedClient || savingBusy) return;
+    setStatusFeedback('');
+    setStatusError('');
+
+    const trimmedReason = rejectionReason.trim();
+    if (nextKyc === 'rejected' && trimmedReason.length < 3) {
+      setStatusError('Indica el motivo del rechazo (mínimo 3 caracteres) para notificar al cliente.');
+      return;
+    }
+
     const patch: Partial<CRMCustomer> = {
       segment,
-      discount_percent: Number(discountPercent) || 0,
-      credit_limit: Number(creditLimit) || 0,
+      discount_percent: Math.min(60, Math.max(0, Number(discountPercent) || 0)),
+      credit_limit: Math.max(0, Number(creditLimit) || 0),
       tags: tagsText
         .split(',')
         .map((t) => t.trim())
-        .filter(Boolean),
-      internal_notes: internalNotes,
-      kyc_rejection_reason: nextKyc === 'rejected' ? rejectionReason : '',
+        .filter(Boolean)
+        .slice(0, 20),
+      internal_notes: internalNotes.trim().slice(0, 1000),
     };
 
-    if (nextKyc) {
-      patch.kyc_status = nextKyc;
-      if (nextKyc === 'verified') {
-        patch.kyc_verified_at = new Date().toISOString();
-      }
+    if (nextKyc === 'verified') {
+      patch.kyc_status = 'verified';
+      patch.kyc_rejection_reason = '';
+      patch.kyc_verified_at = new Date().toISOString();
+    } else if (nextKyc === 'rejected') {
+      patch.kyc_status = 'rejected';
+      patch.kyc_rejection_reason = trimmedReason;
+      patch.kyc_verified_at = null;
     }
 
-    await adminUpdateCRMCustomer(selectedClient.id, patch);
-    setSelectedClient((prev) => (prev ? { ...prev, ...patch } : null));
-    setStatusFeedback('Panel personalizado del cliente actualizado.');
+    setSavingBusy(true);
+    try {
+      await adminUpdateCRMCustomer(selectedClient.id, patch);
+      setSelectedClient((prev) => (prev ? { ...prev, ...patch } : null));
+      if (nextKyc === 'verified') setRejectionReason('');
+      setStatusFeedback(
+        nextKyc === 'verified'
+          ? 'Verificación KYC aprobada y guardada.'
+          : nextKyc === 'rejected'
+          ? 'KYC marcado como rechazado con el motivo indicado.'
+          : 'Panel personalizado del cliente actualizado.'
+      );
+    } catch (err) {
+      setStatusError(extractAdminReadableError(err, 'No se pudo actualizar el control CRM/KYC.'));
+    } finally {
+      setSavingBusy(false);
+    }
   };
 
   const clientOrders = selectedClient
@@ -219,8 +268,11 @@ export const AdminCRMPanel: React.FC = () => {
                 </h3>
                 <p className="text-xs text-[#18181B]/65 mt-1">
                   {selectedClient.email} · {selectedClient.phone || 'Sin teléfono'} ·{' '}
-                  {selectedClient.city}
+                  {selectedClient.city || 'Sin ciudad'}
                 </p>
+                {selectedClient.address && (
+                  <p className="text-[11px] text-[#18181B]/60 mt-0.5">{selectedClient.address}</p>
+                )}
               </div>
               <button
                 type="button"
@@ -246,14 +298,31 @@ export const AdminCRMPanel: React.FC = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="border border-[#18181B]/10 rounded p-2 bg-[#FAF7F2]">
-                  <p className="text-[11px] font-medium text-[#18181B]/65 mb-1.5">
-                    Documento Frontal
-                  </p>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <p className="text-[11px] font-medium text-[#18181B]/65">
+                      Documento Frontal
+                    </p>
+                    {signedFrontUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewModal({ title: 'Documento Frontal KYC', url: signedFrontUrl })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] text-[#9A7B36] hover:underline cursor-pointer"
+                      >
+                        <Maximize2 className="w-3 h-3" />
+                        Ampliar
+                      </button>
+                    )}
+                  </div>
                   {signedFrontUrl ? (
                     <img
                       src={signedFrontUrl}
                       alt="Documento frontal KYC"
-                      className="w-full h-36 object-cover rounded"
+                      onClick={() =>
+                        setPreviewModal({ title: 'Documento Frontal KYC', url: signedFrontUrl })
+                      }
+                      className="w-full h-36 object-cover rounded cursor-zoom-in"
                     />
                   ) : (
                     <div className="h-36 flex items-center justify-center text-xs text-[#18181B]/45">
@@ -262,14 +331,37 @@ export const AdminCRMPanel: React.FC = () => {
                   )}
                 </div>
                 <div className="border border-[#18181B]/10 rounded p-2 bg-[#FAF7F2]">
-                  <p className="text-[11px] font-medium text-[#18181B]/65 mb-1.5">
-                    Selfie / Registro Comercial
-                  </p>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <p className="text-[11px] font-medium text-[#18181B]/65">
+                      Selfie / Registro Comercial
+                    </p>
+                    {signedSelfieUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewModal({
+                            title: 'Selfie / Comprobante KYC',
+                            url: signedSelfieUrl,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] text-[#9A7B36] hover:underline cursor-pointer"
+                      >
+                        <Maximize2 className="w-3 h-3" />
+                        Ampliar
+                      </button>
+                    )}
+                  </div>
                   {signedSelfieUrl ? (
                     <img
                       src={signedSelfieUrl}
                       alt="Selfie KYC"
-                      className="w-full h-36 object-cover rounded"
+                      onClick={() =>
+                        setPreviewModal({
+                          title: 'Selfie / Comprobante KYC',
+                          url: signedSelfieUrl,
+                        })
+                      }
+                      className="w-full h-36 object-cover rounded cursor-zoom-in"
                     />
                   ) : (
                     <div className="h-36 flex items-center justify-center text-xs text-[#18181B]/45">
@@ -281,10 +373,11 @@ export const AdminCRMPanel: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
-                  Observación / Motivo de rechazo (si aplica)
+                  Observación / Motivo de rechazo (obligatorio al rechazar)
                 </label>
                 <input
                   type="text"
+                  maxLength={300}
                   value={rejectionReason}
                   onChange={(e) => setRejectionReason(e.target.value)}
                   placeholder="Ej. Foto borrosa o RIF vencido"
@@ -295,16 +388,18 @@ export const AdminCRMPanel: React.FC = () => {
               <div className="flex flex-wrap gap-2.5">
                 <button
                   type="button"
+                  disabled={savingBusy}
                   onClick={() => handleSaveControls('verified')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Aprobar Verificación KYC
                 </button>
                 <button
                   type="button"
+                  disabled={savingBusy}
                   onClick={() => handleSaveControls('rejected')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#B91C1C] text-white text-xs font-semibold hover:bg-red-800 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#B91C1C] text-white text-xs font-semibold hover:bg-red-800 disabled:opacity-50 cursor-pointer"
                 >
                   <XCircle className="w-4 h-4" />
                   Rechazar KYC
@@ -383,23 +478,32 @@ export const AdminCRMPanel: React.FC = () => {
                 </label>
                 <textarea
                   rows={2}
+                  maxLength={1000}
                   value={internalNotes}
                   onChange={(e) => setInternalNotes(e.target.value)}
                   className="w-full px-3 py-2 text-xs bg-[#FAF7F2] border border-[#18181B]/15 rounded-md"
                 />
               </div>
 
+              {statusError && (
+                <p className="text-xs font-medium text-[#B91C1C] bg-red-50 border border-red-200 rounded p-2.5">
+                  {statusError}
+                </p>
+              )}
               {statusFeedback && (
-                <p className="text-xs font-medium text-emerald-700">{statusFeedback}</p>
+                <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded p-2.5">
+                  {statusFeedback}
+                </p>
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                 <button
                   type="button"
+                  disabled={savingBusy}
                   onClick={() => handleSaveControls()}
-                  className="px-4 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] cursor-pointer"
+                  className="px-4 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] disabled:opacity-50 cursor-pointer"
                 >
-                  Guardar Configuración del Cliente
+                  {savingBusy ? 'Guardando...' : 'Guardar Configuración del Cliente'}
                 </button>
 
                 {selectedClient.phone && (
@@ -444,6 +548,38 @@ export const AdminCRMPanel: React.FC = () => {
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* KYC Zoom Inspection Modal */}
+      {previewModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setPreviewModal(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-xl max-w-2xl w-full overflow-hidden shadow-2xl"
+          >
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#18181B]/10">
+              <p className="text-sm font-semibold text-[#18181B]">{previewModal.title}</p>
+              <button
+                type="button"
+                onClick={() => setPreviewModal(null)}
+                aria-label="Cerrar vista ampliada"
+                className="p-1.5 rounded hover:bg-[#F3EDE2] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-[#18181B]/5 flex items-center justify-center">
+              <img
+                src={sanitizeUrl(previewModal.url)}
+                alt={previewModal.title}
+                className="max-h-[75vh] w-auto object-contain rounded"
+              />
             </div>
           </div>
         </div>

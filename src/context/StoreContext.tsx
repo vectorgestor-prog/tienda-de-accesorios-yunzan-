@@ -3,6 +3,10 @@ import { onAuthStateChanged } from 'firebase/auth';
 import {
   DEFAULT_PAYMENT_METHODS,
   DEFAULT_SETTINGS,
+  DEFAULT_STORE_ADDRESS,
+  DEFAULT_STORE_COORDS,
+  LEGACY_DEFAULT_STORE_ADDRESS,
+  LEGACY_DEFAULT_STORE_COORDS,
   SEED_BANNERS,
   SEED_CATEGORIES,
   SEED_CRM_CUSTOMERS,
@@ -14,6 +18,7 @@ import {
 } from '../data/seedData';
 import {
   auth,
+  resolveUserRole,
   signInWithGooglePopup,
   signOutFirebase,
   syncFirebaseUserDoc,
@@ -266,6 +271,55 @@ function mergeRemoteBannersWithOutbox(
   return Array.from(map.values()).sort((a, b) => a.sort_order - b.sort_order);
 }
 
+function mergeRemoteCrmWithOutbox(
+  remoteCrm: CRMCustomer[],
+  outbox: OfflineMutation[]
+): CRMCustomer[] {
+  const map = new Map<string, CRMCustomer>();
+  for (const item of remoteCrm) {
+    if (item && typeof item.id === 'string') {
+      map.set(item.id, item);
+    }
+  }
+  for (const mut of outbox) {
+    if (mut.kind === 'upsert_crm' && mut.payload) {
+      const existing = map.get(mut.entityId);
+      map.set(mut.entityId, existing ? { ...existing, ...mut.payload } : mut.payload);
+    } else if (mut.kind === 'admin_update_crm' && mut.payload) {
+      const existing = map.get(mut.entityId);
+      if (existing) {
+        map.set(mut.entityId, { ...existing, ...mut.payload.patch });
+      }
+    }
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || '')
+  );
+}
+
+function normalizeLegacyStoreLocationSettings(
+  raw: Partial<StoreSettings> | null | undefined
+): Partial<StoreSettings> {
+  if (!raw || typeof raw !== 'object') return {};
+  const lat = Number(raw.store_lat);
+  const lng = Number(raw.store_lng);
+  const address = typeof raw.store_address === 'string' ? raw.store_address.trim() : '';
+  const isLegacyAddress = !address || address === LEGACY_DEFAULT_STORE_ADDRESS;
+  const isLegacyCoords =
+    (!Number.isFinite(lat) || Math.abs(lat - LEGACY_DEFAULT_STORE_COORDS.lat) < 0.0001) &&
+    (!Number.isFinite(lng) || Math.abs(lng - LEGACY_DEFAULT_STORE_COORDS.lng) < 0.0001);
+
+  if (isLegacyAddress && isLegacyCoords) {
+    return {
+      ...raw,
+      store_address: DEFAULT_STORE_ADDRESS,
+      store_lat: DEFAULT_STORE_COORDS.lat,
+      store_lng: DEFAULT_STORE_COORDS.lng,
+    };
+  }
+  return raw;
+}
+
 function readStorage<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);
@@ -408,7 +462,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
   const [reviews, setReviews] = useState<Review[]>(SEED_REVIEWS);
   const [settings, setSettings] = useState<StoreSettings>(() => {
-    const stored = readStorage<StoreSettings>(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS);
+    const rawStored = readStorage<StoreSettings>(STORAGE_KEYS.SETTINGS, DEFAULT_SETTINGS);
+    const stored = normalizeLegacyStoreLocationSettings(rawStored);
     return {
       ...DEFAULT_SETTINGS,
       ...stored,
@@ -448,6 +503,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ordersRef.current = orders;
   const invoicesRef = useRef(invoices);
   invoicesRef.current = invoices;
+  const crmCustomersRef = useRef(crmCustomers);
+  crmCustomersRef.current = crmCustomers;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const ratesRef = useRef(rates);
@@ -568,11 +625,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setInvoices(hydratedInvoices);
         setTransactions(hydratedTransactions);
         setCrmCustomers(hydratedCrm);
+        const normalizedHydratedSettings = normalizeLegacyStoreLocationSettings(hydratedSettings);
         setSettings({
           ...DEFAULT_SETTINGS,
-          ...hydratedSettings,
-          payment_methods: Array.isArray(hydratedSettings.payment_methods)
-            ? hydratedSettings.payment_methods
+          ...normalizedHydratedSettings,
+          payment_methods: Array.isArray(normalizedHydratedSettings.payment_methods)
+            ? normalizedHydratedSettings.payment_methods
             : DEFAULT_PAYMENT_METHODS,
         });
 
@@ -799,7 +857,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setReviews(publicCatalog.reviews);
         }
         if (publicCatalog.settings) {
-          const remote = publicCatalog.settings;
+          const remote = normalizeLegacyStoreLocationSettings(publicCatalog.settings);
           setSettings((prev) => ({
             ...DEFAULT_SETTINGS,
             ...prev,
@@ -818,7 +876,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setOrders(privateData.orders);
           setInvoices(privateData.invoices);
           setTransactions(privateData.transactions);
-          setCrmCustomers(privateData.crmCustomers);
+          setCrmCustomers(mergeRemoteCrmWithOutbox(privateData.crmCustomers, outbox));
         }
 
         const syncIso = new Date().toISOString();
@@ -982,7 +1040,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       }
 
-      const role = await syncFirebaseUserDoc(user);
+      let role: 'admin' | 'customer' = 'customer';
+      try {
+        role = await syncFirebaseUserDoc(user);
+      } catch (err) {
+        console.error('Error sincronizando usuario Firebase:', err);
+        role = await resolveUserRole(user);
+      }
       const nextSession: AuthSession = {
         userId: user.uid,
         email: (user.email || '').trim().toLowerCase(),
@@ -1046,12 +1110,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
       onSettings: (remoteSettings) => {
         if (cancelled) return;
+        const normalizedRemote = normalizeLegacyStoreLocationSettings(remoteSettings);
         setSettings((prev) => ({
           ...DEFAULT_SETTINGS,
           ...prev,
-          ...remoteSettings,
-          payment_methods: Array.isArray(remoteSettings.payment_methods)
-            ? remoteSettings.payment_methods
+          ...normalizedRemote,
+          payment_methods: Array.isArray(normalizedRemote.payment_methods)
+            ? normalizedRemote.payment_methods
             : prev.payment_methods || DEFAULT_PAYMENT_METHODS,
         }));
       },
@@ -1518,6 +1583,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     await signOutFirebase();
     authSessionRef.current = null;
     setAuthSession(null);
+    setOrders([]);
+    setInvoices([]);
+    setTransactions([]);
+    setCrmCustomers([]);
+    try {
+      localStorage.removeItem(STORAGE_KEYS.ORDERS);
+      localStorage.removeItem(STORAGE_KEYS.INVOICES);
+      localStorage.removeItem(STORAGE_KEYS.TRANSACTIONS);
+      localStorage.removeItem(STORAGE_KEYS.CRM);
+    } catch {
+      // Ignore storage cleanup errors
+    }
+    await Promise.all([
+      persistLocalCollection(STORAGE_KEYS.ORDERS, []),
+      persistLocalCollection(STORAGE_KEYS.INVOICES, []),
+      persistLocalCollection(STORAGE_KEYS.TRANSACTIONS, []),
+      persistLocalCollection(STORAGE_KEYS.CRM, []),
+    ]);
   }, []);
 
   const saveProduct = useCallback(
@@ -2010,8 +2093,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           next.turnstile_theme === 'light' || next.turnstile_theme === 'auto'
             ? next.turnstile_theme
             : 'dark',
-        store_lat: Math.min(90, Math.max(-90, Number(next.store_lat) || 10.4959)),
-        store_lng: Math.min(180, Math.max(-180, Number(next.store_lng) || -66.8781)),
+        store_lat: Math.min(
+          90,
+          Math.max(
+            -90,
+            Number.isFinite(Number(next.store_lat)) ? Number(next.store_lat) : DEFAULT_STORE_COORDS.lat
+          )
+        ),
+        store_lng: Math.min(
+          180,
+          Math.max(
+            -180,
+            Number.isFinite(Number(next.store_lng)) ? Number(next.store_lng) : DEFAULT_STORE_COORDS.lng
+          )
+        ),
       };
 
       setSettings(sanitized);
@@ -2048,62 +2143,151 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         throw new Error('Debes iniciar sesión para guardar tu perfil CRM.');
       }
       const now = new Date().toISOString();
-      const existing = crmCustomers.find((c) => c.user_id === currentAuth.userId);
+      const previousCrmSnapshot = crmCustomersRef.current;
+      const existing = previousCrmSnapshot.find((c) => c.user_id === currentAuth.userId);
 
-      const nextCustomer: CRMCustomer = existing
-        ? {
-            ...existing,
-            full_name: profile.full_name,
-            business_name: profile.business_name ?? existing.business_name,
-            phone: profile.phone ?? existing.phone,
-            address: profile.address ?? existing.address,
-            city: profile.city ?? existing.city,
-            document_type: profile.document_type ?? existing.document_type,
-            document_number: profile.document_number ?? existing.document_number,
-            kyc_id_front_path: profile.kyc_id_front_path ?? existing.kyc_id_front_path,
-            kyc_selfie_path: profile.kyc_selfie_path ?? existing.kyc_selfie_path,
-            kyc_status: profile.kyc_status ?? existing.kyc_status,
-            kyc_submitted_at: profile.kyc_submitted_at ?? existing.kyc_submitted_at,
-            updated_at: now,
+      const safeFullName = String(
+        profile.full_name ?? existing?.full_name ?? currentAuth.fullName
+      )
+        .trim()
+        .slice(0, 160);
+      if (safeFullName.length < 2) {
+        throw new Error('Ingresa tu nombre completo (mínimo 2 caracteres) para guardar tus datos.');
+      }
+
+      const safeBusinessName = String(profile.business_name ?? existing?.business_name ?? '')
+        .trim()
+        .slice(0, 160);
+      const safePhone = String(profile.phone ?? existing?.phone ?? '').trim().slice(0, 40);
+      const safeAddress = String(profile.address ?? existing?.address ?? '').trim().slice(0, 400);
+      const safeCity = String(profile.city ?? existing?.city ?? '').trim().slice(0, 100);
+
+      let nextCustomer: CRMCustomer;
+
+      if (existing?.kyc_status === 'verified') {
+        nextCustomer = {
+          ...existing,
+          full_name: safeFullName,
+          business_name: safeBusinessName,
+          phone: safePhone,
+          address: safeAddress,
+          city: safeCity,
+          updated_at: now,
+        };
+      } else {
+        const rawDocType = profile.document_type ?? existing?.document_type ?? 'V';
+        const safeDocType: CRMCustomer['document_type'] =
+          rawDocType === 'V' || rawDocType === 'E' || rawDocType === 'J' || rawDocType === 'Pasaporte'
+            ? rawDocType
+            : 'V';
+        const safeDocNumber = String(profile.document_number ?? existing?.document_number ?? '')
+          .trim()
+          .slice(0, 40);
+
+        const rawFront = String(profile.kyc_id_front_path ?? existing?.kyc_id_front_path ?? '').trim();
+        const rawSelfie = String(profile.kyc_selfie_path ?? existing?.kyc_selfie_path ?? '').trim();
+
+        let safeFront = await recompressDataUrlIfNeeded(rawFront, 180_000);
+        let safeSelfie = await recompressDataUrlIfNeeded(rawSelfie, 180_000);
+        if (safeFront.length + safeSelfie.length > 680_000) {
+          safeFront = await recompressDataUrlIfNeeded(safeFront, 140_000);
+          safeSelfie = await recompressDataUrlIfNeeded(safeSelfie, 140_000);
+        }
+        if (safeFront.length > 350_000 || safeSelfie.length > 350_000 || safeFront.length + safeSelfie.length > 680_000) {
+          throw new Error(
+            'Las fotografías KYC superan el tamaño permitido. Vuelve a cargar imágenes más ligeras.'
+          );
+        }
+
+        const requestingKycReview = profile.kyc_status === 'pending';
+        const nextKycStatus: CRMCustomer['kyc_status'] = requestingKycReview
+          ? 'pending'
+          : existing?.kyc_status === 'rejected'
+          ? 'rejected'
+          : existing?.kyc_status === 'pending'
+          ? 'pending'
+          : 'unsubmitted';
+
+        if (nextKycStatus === 'pending') {
+          const missing: string[] = [];
+          if (safeDocNumber.length < 5) missing.push('número de documento válido');
+          if (safePhone.length < 6) missing.push('teléfono o WhatsApp');
+          if (safeCity.length < 2) missing.push('ciudad');
+          if (safeAddress.length < 5) missing.push('dirección de entrega');
+          if (safeFront.length < 20) missing.push('foto frontal del documento');
+          if (safeSelfie.length < 20) missing.push('selfie o comprobante comercial');
+          if (missing.length > 0) {
+            throw new Error(`Para enviar tu verificación KYC completa: ${missing.join(', ')}.`);
           }
-        : {
-            id: `crm-${currentAuth.userId}`,
-            user_id: currentAuth.userId,
-            email: currentAuth.email,
-            full_name: profile.full_name,
-            business_name: profile.business_name || '',
-            phone: profile.phone || '',
-            address: profile.address || '',
-            city: profile.city || '',
-            document_type: profile.document_type || 'V',
-            document_number: profile.document_number || '',
-            segment: 'Minorista',
-            kyc_status: profile.kyc_status || 'unsubmitted',
-            kyc_rejection_reason: '',
-            kyc_id_front_path: profile.kyc_id_front_path || '',
-            kyc_selfie_path: profile.kyc_selfie_path || '',
-            kyc_submitted_at: profile.kyc_submitted_at || null,
-            kyc_verified_at: null,
-            credit_limit: 0,
-            discount_percent: 0,
-            tags: [],
-            internal_notes: '',
-            created_at: now,
-            updated_at: now,
-          };
+        }
 
-      setCrmCustomers((prev) =>
-        existing
+        const clearingRejection = existing?.kyc_status === 'rejected' && nextKycStatus === 'pending';
+
+        nextCustomer = existing
+          ? {
+              ...existing,
+              full_name: safeFullName,
+              business_name: safeBusinessName,
+              phone: safePhone,
+              address: safeAddress,
+              city: safeCity,
+              document_type: safeDocType,
+              document_number: safeDocNumber,
+              kyc_id_front_path: safeFront,
+              kyc_selfie_path: safeSelfie,
+              kyc_status: nextKycStatus,
+              kyc_rejection_reason: clearingRejection ? '' : existing.kyc_rejection_reason,
+              kyc_submitted_at:
+                nextKycStatus === 'pending'
+                  ? profile.kyc_submitted_at || existing.kyc_submitted_at || now
+                  : existing.kyc_submitted_at,
+              updated_at: now,
+            }
+          : {
+              id: `crm-${currentAuth.userId}`,
+              user_id: currentAuth.userId,
+              email: currentAuth.email,
+              full_name: safeFullName,
+              business_name: safeBusinessName,
+              phone: safePhone,
+              address: safeAddress,
+              city: safeCity,
+              document_type: safeDocType,
+              document_number: safeDocNumber,
+              segment: 'Minorista',
+              kyc_status: nextKycStatus,
+              kyc_rejection_reason: '',
+              kyc_id_front_path: safeFront,
+              kyc_selfie_path: safeSelfie,
+              kyc_submitted_at: nextKycStatus === 'pending' ? profile.kyc_submitted_at || now : null,
+              kyc_verified_at: null,
+              credit_limit: 0,
+              discount_percent: 0,
+              tags: [],
+              internal_notes: '',
+              created_at: now,
+              updated_at: now,
+            };
+      }
+
+      setCrmCustomers((prev) => {
+        const nextList = existing
           ? prev.map((c) => (c.id === existing.id ? nextCustomer : c))
-          : [nextCustomer, ...prev]
-      );
+          : [nextCustomer, ...prev];
+        void persistLocalCollection(STORAGE_KEYS.CRM, nextList);
+        return nextList;
+      });
 
       if (isOnlineRef.current && !offlineModeRef.current && auth.currentUser) {
         try {
           await upsertCrmCustomerInFirestore(nextCustomer);
           return nextCustomer;
         } catch (err) {
-          if (!isOfflineNetworkError(err)) throw err;
+          if (!isOfflineNetworkError(err)) {
+            setCrmCustomers(previousCrmSnapshot);
+            void persistLocalCollection(STORAGE_KEYS.CRM, previousCrmSnapshot);
+            throw err;
+          }
         }
       }
 
@@ -2116,15 +2300,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       return nextCustomer;
     },
-    [crmCustomers, queueMutation]
+    [queueMutation]
   );
 
   const adminUpdateCRMCustomer = useCallback(
     async (id: string, patch: Partial<CRMCustomer>) => {
+      if (authSessionRef.current?.role !== 'admin') {
+        throw new Error('Solo el administrador puede actualizar controles CRM y KYC.');
+      }
       const now = new Date().toISOString();
-      setCrmCustomers((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, ...patch, updated_at: now } : c))
-      );
+      const normalizedPatch: Partial<CRMCustomer> = { ...patch };
+      if (normalizedPatch.kyc_status === 'rejected') {
+        const reason = String(normalizedPatch.kyc_rejection_reason || '').trim().slice(0, 300);
+        if (reason.length < 3) {
+          throw new Error('Indica el motivo del rechazo (mínimo 3 caracteres) antes de rechazar el KYC.');
+        }
+        normalizedPatch.kyc_rejection_reason = reason;
+        normalizedPatch.kyc_verified_at = null;
+      } else if (normalizedPatch.kyc_status === 'verified') {
+        normalizedPatch.kyc_rejection_reason = '';
+        normalizedPatch.kyc_verified_at = normalizedPatch.kyc_verified_at || now;
+      }
+
+      const previousCrmSnapshot = crmCustomersRef.current;
+      setCrmCustomers((prev) => {
+        const nextList = prev.map((c) =>
+          c.id === id ? { ...c, ...normalizedPatch, updated_at: now } : c
+        );
+        void persistLocalCollection(STORAGE_KEYS.CRM, nextList);
+        return nextList;
+      });
 
       if (
         isOnlineRef.current &&
@@ -2133,10 +2338,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         authSessionRef.current?.role === 'admin'
       ) {
         try {
-          await adminUpdateCrmCustomerInFirestore(id, patch);
+          await adminUpdateCrmCustomerInFirestore(id, normalizedPatch);
           return;
         } catch (err) {
-          if (!isOfflineNetworkError(err)) throw err;
+          if (!isOfflineNetworkError(err)) {
+            setCrmCustomers(previousCrmSnapshot);
+            void persistLocalCollection(STORAGE_KEYS.CRM, previousCrmSnapshot);
+            throw err;
+          }
         }
       }
 
@@ -2144,7 +2353,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         id: `mut-admin-crm-${id}`,
         kind: 'admin_update_crm',
         entityId: id,
-        payload: { id, patch },
+        payload: { id, patch: normalizedPatch },
         createdAt: Date.now(),
       });
     },
