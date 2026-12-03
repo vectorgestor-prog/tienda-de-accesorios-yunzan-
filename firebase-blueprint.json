@@ -152,6 +152,7 @@
         "rates_updated_at": { "type": "string", "maxLength": 64 },
         "auto_update_rates": { "type": "boolean" },
         "payment_methods": { "type": "array" },
+        "social_links": { "type": "array", "description": "Redes sociales y enlaces de comunidad agregados manualmente por el admin" },
         "turnstile_enabled": { "type": "boolean" },
         "turnstile_site_key": { "type": "string", "maxLength": 200 },
         "turnstile_verify_url": { "type": "string", "maxLength": 300 },

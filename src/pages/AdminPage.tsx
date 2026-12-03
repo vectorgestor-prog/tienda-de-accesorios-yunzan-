@@ -20,6 +20,7 @@ import {
   Receipt,
   RefreshCw,
   Settings,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   Star,
@@ -40,6 +41,8 @@ import {
   PaymentCurrencyMode,
   PaymentMethodConfig,
   Product,
+  SocialLinkConfig,
+  SocialPlatform,
   StoreSettings,
 } from '../types';
 import {
@@ -51,6 +54,13 @@ import {
   sanitizeUrl,
 } from '../utils/formatters';
 import { uploadWebPImage } from '../utils/imageCompressor';
+import {
+  getSocialPlatformMeta,
+  inferSocialPlatformFromUrl,
+  sanitizeExternalSocialUrl,
+  SOCIAL_PLATFORM_OPTIONS,
+  SocialPlatformIcon,
+} from '../utils/socialLinks';
 import {
   captureStoreLocationWithAddress,
   resolveAddressFromCoordinates,
@@ -190,6 +200,20 @@ export const AdminPage: React.FC = () => {
     active: true,
   });
   const [pmError, setPmError] = useState('');
+  const [newSocial, setNewSocial] = useState<{
+    platform: SocialPlatform;
+    label: string;
+    handle: string;
+    url: string;
+    active: boolean;
+  }>({
+    platform: 'instagram',
+    label: '',
+    handle: '',
+    url: '',
+    active: true,
+  });
+  const [socialError, setSocialError] = useState('');
 
   useEffect(() => {
     setCfgForm(settings);
@@ -2425,6 +2449,314 @@ export const AdminPage: React.FC = () => {
                       }}
                       placeholder="Datos bancarios, correo Zelle, Pay ID Binance o instrucciones..."
                       className="w-full px-3 py-1.5 text-xs bg-white border border-[#18181B]/15 rounded"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Manual Social Media & Community Links Configurator */}
+          <div className="pt-5 border-t border-[#18181B]/10 space-y-4">
+            <div className="flex items-center gap-2">
+              <Share2 className="w-5 h-5 text-[#9A7B36]" />
+              <div>
+                <h3 className="font-serif text-lg font-semibold">
+                  Redes Sociales y Comunidad (Seguir y Unirse)
+                </h3>
+                <p className="text-xs text-[#18181B]/65 mt-0.5">
+                  Agrega manualmente con URL tus redes sociales, grupos o canales para que las personas se unan y sigan la tienda desde la web.
+                </p>
+              </div>
+            </div>
+
+            {/* Formulario para agregar nueva red social */}
+            <div className="p-4 rounded-lg border border-[#C9A962]/45 bg-[#FAF7F2] space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A7B36]">
+                Agregar red social o comunidad por URL
+              </p>
+
+              {socialError && (
+                <p className="text-xs text-[#B91C1C] bg-red-50 border border-red-200 rounded p-2">
+                  {socialError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    Plataforma / Red *
+                  </label>
+                  <select
+                    value={newSocial.platform}
+                    onChange={(e) => {
+                      setSocialError('');
+                      setNewSocial({
+                        ...newSocial,
+                        platform: e.target.value as SocialPlatform,
+                      });
+                    }}
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
+                  >
+                    {SOCIAL_PLATFORM_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    Nombre visible (botón)
+                  </label>
+                  <input
+                    type="text"
+                    value={newSocial.label}
+                    onChange={(e) => {
+                      setSocialError('');
+                      setNewSocial({ ...newSocial, label: e.target.value });
+                    }}
+                    placeholder={`Ej. ${getSocialPlatformMeta(newSocial.platform).defaultTitle}`}
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    URL completa de la red o grupo *
+                  </label>
+                  <input
+                    type="text"
+                    value={newSocial.url}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSocialError('');
+                      const detected = inferSocialPlatformFromUrl(val);
+                      setNewSocial((prev) => ({
+                        ...prev,
+                        url: val,
+                        platform: detected !== 'other' ? detected : prev.platform,
+                      }));
+                    }}
+                    placeholder={getSocialPlatformMeta(newSocial.platform).placeholderUrl}
+                    className="w-full px-3 py-2 text-xs font-mono bg-white border border-[#18181B]/15 rounded-md"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#18181B]/75 mb-1">
+                    Usuario o invitación (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={newSocial.handle}
+                    onChange={(e) => setNewSocial({ ...newSocial, handle: e.target.value })}
+                    placeholder="Ej. @yunzan.ve o VIP"
+                    className="w-full px-3 py-2 text-xs bg-white border border-[#18181B]/15 rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={newSocial.active}
+                    onChange={(e) =>
+                      setNewSocial({ ...newSocial, active: e.target.checked })
+                    }
+                    className="accent-[#18181B]"
+                  />
+                  <span>Visible en la tienda</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setSocialError('');
+                    setCfgSaved('');
+                    const checked = sanitizeExternalSocialUrl(newSocial.url);
+                    if (!checked.url) {
+                      setSocialError(
+                        checked.error || 'Ingresa una URL válida que comience por https://'
+                      );
+                      return;
+                    }
+                    const currentLinks = Array.isArray(cfgForm.social_links)
+                      ? cfgForm.social_links
+                      : [];
+                    if (currentLinks.length >= 15) {
+                      setSocialError('Has alcanzado el máximo de 15 enlaces sociales activos.');
+                      return;
+                    }
+                    const meta = getSocialPlatformMeta(newSocial.platform);
+                    const created: SocialLinkConfig = {
+                      id: `soc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      platform: newSocial.platform,
+                      label: newSocial.label.trim().slice(0, 80) || meta.defaultTitle,
+                      ...(newSocial.handle.trim()
+                        ? { handle: newSocial.handle.trim().slice(0, 80) }
+                        : {}),
+                      url: checked.url,
+                      active: newSocial.active,
+                    };
+                    const nextSettings: StoreSettings = {
+                      ...cfgForm,
+                      social_links: [...currentLinks, created],
+                    };
+                    setCfgForm(nextSettings);
+                    setNewSocial({
+                      platform: 'instagram',
+                      label: '',
+                      handle: '',
+                      url: '',
+                      active: true,
+                    });
+                    try {
+                      await saveSettings(nextSettings);
+                      setCfgSaved(`Red "${created.label}" agregada y publicada en la tienda.`);
+                    } catch (err) {
+                      setCfgForm(cfgForm);
+                      setSocialError(
+                        err instanceof Error
+                          ? err.message
+                          : 'No se pudo guardar el enlace de red social.'
+                      );
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#18181B] text-[#FAF7F2] text-xs font-semibold hover:bg-[#9A7B36] transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Agregar Red Social
+                </button>
+              </div>
+            </div>
+
+            {/* Lista de redes sociales configuradas */}
+            {(cfgForm.social_links || []).length === 0 ? (
+              <div className="p-4 rounded-lg border border-dashed border-[#18181B]/20 text-center text-xs text-[#18181B]/60">
+                Aún no has agregado redes sociales. Pega la URL de tu Instagram, TikTok, Telegram o grupo arriba para que tus clientes puedan seguirte y unirse.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {(cfgForm.social_links || []).map((soc, idx) => (
+                  <div
+                    key={soc.id}
+                    className="p-3.5 rounded-lg border border-[#18181B]/15 bg-[#FAF7F2] space-y-2.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={soc.active}
+                          aria-label={`Mostrar ${soc.label}`}
+                          onChange={(e) => {
+                            const next = [...(cfgForm.social_links || [])];
+                            next[idx] = { ...soc, active: e.target.checked };
+                            setCfgForm({ ...cfgForm, social_links: next });
+                          }}
+                          className="accent-[#18181B]"
+                        />
+                        <span className="inline-flex items-center justify-center w-7 h-7 rounded bg-white border border-[#18181B]/10 text-[#9A7B36] shrink-0">
+                          <SocialPlatformIcon platform={soc.platform} className="w-4 h-4" />
+                        </span>
+                        <select
+                          value={soc.platform}
+                          onChange={(e) => {
+                            const next = [...(cfgForm.social_links || [])];
+                            next[idx] = {
+                              ...soc,
+                              platform: e.target.value as SocialPlatform,
+                            };
+                            setCfgForm({ ...cfgForm, social_links: next });
+                          }}
+                          className="px-2 py-1 text-[11px] bg-white border border-[#18181B]/15 rounded"
+                        >
+                          {SOCIAL_PLATFORM_OPTIONS.map((opt) => (
+                            <option key={opt.id} value={opt.id}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="text"
+                          value={soc.label}
+                          onChange={(e) => {
+                            const next = [...(cfgForm.social_links || [])];
+                            next[idx] = { ...soc, label: e.target.value };
+                            setCfgForm({ ...cfgForm, social_links: next });
+                          }}
+                          placeholder="Nombre visible"
+                          className="flex-1 min-w-[150px] px-2.5 py-1 text-xs font-semibold bg-white border border-[#18181B]/15 rounded"
+                        />
+                        <input
+                          type="text"
+                          value={soc.handle || ''}
+                          onChange={(e) => {
+                            const next = [...(cfgForm.social_links || [])];
+                            next[idx] = { ...soc, handle: e.target.value };
+                            setCfgForm({ ...cfgForm, social_links: next });
+                          }}
+                          placeholder="@usuario (opcional)"
+                          className="w-36 px-2.5 py-1 text-xs bg-white border border-[#18181B]/15 rounded"
+                        />
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <a
+                          href={sanitizeExternalSocialUrl(soc.url).url || '#'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="Abrir enlace para verificar"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#18181B]/15 bg-white text-[11px] font-medium text-[#18181B] hover:border-[#C9A962]"
+                        >
+                          <span>Probar</span>
+                          <ExternalLink className="w-3 h-3 text-[#9A7B36]" />
+                        </a>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextLinks = (cfgForm.social_links || []).filter(
+                              (item) => item.id !== soc.id
+                            );
+                            const nextSettings: StoreSettings = {
+                              ...cfgForm,
+                              social_links: nextLinks,
+                            };
+                            setCfgForm(nextSettings);
+                            try {
+                              await saveSettings(nextSettings);
+                              setCfgSaved(`Red "${soc.label}" eliminada.`);
+                            } catch (err) {
+                              setCfgForm(cfgForm);
+                              setSocialError(
+                                err instanceof Error
+                                  ? err.message
+                                  : 'No se pudo eliminar la red social.'
+                              );
+                            }
+                          }}
+                          aria-label={`Eliminar ${soc.label}`}
+                          className="p-1.5 rounded border border-[#18181B]/15 text-[#B91C1C] hover:bg-red-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <input
+                      type="text"
+                      value={soc.url}
+                      onChange={(e) => {
+                        const next = [...(cfgForm.social_links || [])];
+                        next[idx] = { ...soc, url: e.target.value };
+                        setCfgForm({ ...cfgForm, social_links: next });
+                      }}
+                      placeholder="https://..."
+                      className="w-full px-3 py-1.5 text-xs font-mono bg-white border border-[#18181B]/15 rounded"
                     />
                   </div>
                 ))}

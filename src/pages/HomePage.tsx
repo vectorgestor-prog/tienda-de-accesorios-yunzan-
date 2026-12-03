@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpDown,
   Crown,
+  ExternalLink,
   Gem,
   HeartHandshake,
   LayoutGrid,
@@ -17,6 +18,11 @@ import { ProductCard } from '../components/ProductCard';
 import { StoreLocationMap } from '../components/StoreLocationMap';
 import { useStore } from '../context/StoreContext';
 import { Product, SortMode } from '../types';
+import {
+  getSocialPlatformMeta,
+  sanitizeExternalSocialUrl,
+  SocialPlatformIcon,
+} from '../utils/socialLinks';
 
 type CollectionTab = 'todos' | 'mas-vendidos' | 'nuevos';
 
@@ -465,6 +471,68 @@ export const HomePage: React.FC = () => {
 
       {/* 6. Store Location Map (Google Maps HQ) */}
       <StoreLocationMap />
+
+      {/* 7. Community & Social Links (only when configured by Admin) */}
+      {(() => {
+        const activeSocials = (settings.social_links || []).filter(
+          (s) => s.active && sanitizeExternalSocialUrl(s.url).url
+        );
+        if (activeSocials.length === 0) return null;
+        return (
+          <section className="bg-[#FAF7F2] border-t border-[#18181B]/10 py-14">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-6">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-widest text-[#9A7B36]">
+                    Comunidad Oficial
+                  </p>
+                  <h2 className="font-serif text-3xl font-semibold text-[#18181B] mt-1">
+                    Únete y Síguenos en Redes Sociales
+                  </h2>
+                  <p className="text-sm text-[#18181B]/70 mt-1">
+                    Entérate primero de nuevas reposiciones, lanzamientos, promociones al mayor y asesoría en vivo.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {activeSocials.map((soc) => {
+                  const safeHref = sanitizeExternalSocialUrl(soc.url).url;
+                  if (!safeHref) return null;
+                  const meta = getSocialPlatformMeta(soc.platform);
+                  return (
+                    <a
+                      key={soc.id}
+                      href={safeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="group bg-white border border-[#18181B]/10 hover:border-[#C9A962] rounded-xl p-5 flex items-start justify-between gap-3 transition-colors shadow-2xs"
+                    >
+                      <div className="flex items-start gap-3.5 min-w-0">
+                        <div className="w-10 h-10 rounded-lg bg-[#18181B] text-[#C9A962] flex items-center justify-center shrink-0 group-hover:bg-[#9A7B36] group-hover:text-white transition-colors">
+                          <SocialPlatformIcon platform={soc.platform} className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <p className="font-serif text-base font-semibold text-[#18181B] truncate">
+                            {soc.label}
+                          </p>
+                          <p className="text-xs text-[#18181B]/65 truncate mt-0.5">
+                            {soc.handle || meta.label}
+                          </p>
+                          <p className="text-[11px] font-semibold text-[#9A7B36] mt-2 inline-flex items-center gap-1">
+                            <span>{meta.actionText}</span>
+                          </p>
+                        </div>
+                      </div>
+                      <ExternalLink className="w-4 h-4 text-[#18181B]/40 group-hover:text-[#9A7B36] shrink-0 mt-1 transition-colors" />
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
     </div>
   );
 };

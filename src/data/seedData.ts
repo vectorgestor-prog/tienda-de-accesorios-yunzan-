@@ -8,6 +8,7 @@ import {
   PaymentMethodConfig,
   Product,
   Review,
+  SocialLinkConfig,
   StoreSettings,
 } from '../types';
 
@@ -35,6 +36,7 @@ export const DEFAULT_STORE_ADDRESS = 'F3HM+X3M Caracas, Distrito Capital, Venezu
 export const DEFAULT_STORE_COORDS = { lat: 10.479972, lng: -66.917328 } as const;
 
 export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [];
+export const DEFAULT_SOCIAL_LINKS: SocialLinkConfig[] = [];
 
 export const DEFAULT_SETTINGS: StoreSettings = {
   store_name: 'Adornos Elegantes Yunzan',
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   rates_updated_at: new Date().toISOString(),
   auto_update_rates: true,
   payment_methods: DEFAULT_PAYMENT_METHODS,
+  social_links: DEFAULT_SOCIAL_LINKS,
   turnstile_enabled: Boolean(
     import.meta.env.VITE_TURNSTILE_SITE_KEY && import.meta.env.VITE_TURNSTILE_VERIFY_URL
   ),

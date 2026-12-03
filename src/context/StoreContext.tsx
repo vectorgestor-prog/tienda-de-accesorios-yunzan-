@@ -3,6 +3,7 @@ import { onAuthStateChanged } from 'firebase/auth';
 import {
   DEFAULT_PAYMENT_METHODS,
   DEFAULT_SETTINGS,
+  DEFAULT_SOCIAL_LINKS,
   DEFAULT_STORE_ADDRESS,
   DEFAULT_STORE_COORDS,
   LEGACY_DEFAULT_STORE_ADDRESS,
@@ -93,6 +94,13 @@ import {
   writeOfflineModePref,
 } from '../utils/offlineSync';
 import { recompressDataUrlIfNeeded } from '../utils/imageCompressor';
+import {
+  getSocialPlatformMeta,
+  inferSocialPlatformFromUrl,
+  normalizeSocialLinks,
+  sanitizeExternalSocialUrl,
+  VALID_SOCIAL_PLATFORMS,
+} from '../utils/socialLinks';
 import { sanitizeWorkerVerifyUrl } from '../utils/turnstile';
 
 const STORAGE_KEYS = {
@@ -625,6 +633,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           payment_methods: Array.isArray(normalizedHydratedSettings.payment_methods)
             ? normalizedHydratedSettings.payment_methods
             : DEFAULT_PAYMENT_METHODS,
+          social_links: Array.isArray(normalizedHydratedSettings.social_links)
+            ? normalizeSocialLinks(normalizedHydratedSettings.social_links)
+            : DEFAULT_SOCIAL_LINKS,
         });
 
         const localOpt = sanitizeSavedOptions(
@@ -858,6 +869,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             payment_methods: Array.isArray(remote.payment_methods)
               ? remote.payment_methods
               : prev.payment_methods || DEFAULT_PAYMENT_METHODS,
+            social_links: Array.isArray(remote.social_links)
+              ? normalizeSocialLinks(remote.social_links)
+              : prev.social_links || DEFAULT_SOCIAL_LINKS,
           }));
         }
 
@@ -1115,6 +1129,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           payment_methods: Array.isArray(normalizedRemote.payment_methods)
             ? normalizedRemote.payment_methods
             : prev.payment_methods || DEFAULT_PAYMENT_METHODS,
+          social_links: Array.isArray(normalizedRemote.social_links)
+            ? normalizeSocialLinks(normalizedRemote.social_links)
+            : prev.social_links || DEFAULT_SOCIAL_LINKS,
         }));
       },
     });
@@ -2127,6 +2144,37 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                 active: Boolean(pm.active),
               }))
               .filter((pm) => pm.name.length > 0)
+          : [],
+        social_links: Array.isArray(next.social_links)
+          ? next.social_links
+              .slice(0, 15)
+              .map((link, index) => {
+                const checked = sanitizeExternalSocialUrl(link.url);
+                if (!checked.url) {
+                  throw new Error(
+                    `El enlace social "${link.label || `#${index + 1}`}" tiene una URL inválida: ${
+                      checked.error || 'debe iniciar con https://'
+                    }`
+                  );
+                }
+                const platform = VALID_SOCIAL_PLATFORMS.has(link.platform)
+                  ? link.platform
+                  : inferSocialPlatformFromUrl(checked.url);
+                const meta = getSocialPlatformMeta(platform);
+                const rawId = String(link.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+                const safeId = rawId || `soc-${Date.now()}-${index}`;
+                const safeLabel =
+                  String(link.label || '').trim().slice(0, 80) || meta.defaultTitle;
+                const safeHandle = String(link.handle || '').trim().slice(0, 80);
+                return {
+                  id: safeId,
+                  platform,
+                  label: safeLabel,
+                  ...(safeHandle ? { handle: safeHandle } : {}),
+                  url: checked.url,
+                  active: link.active !== false,
+                };
+              })
           : [],
         turnstile_enabled: turnstileEnabled,
         turnstile_site_key: siteKey,

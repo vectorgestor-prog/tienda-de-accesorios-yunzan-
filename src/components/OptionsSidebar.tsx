@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  ExternalLink,
   Heart,
   LayoutGrid,
   Layers,
@@ -26,6 +27,7 @@ import {
   UserSavedOptions,
 } from '../types';
 import { formatMoney, formatUsdt, formatVes, sanitizeUrl } from '../utils/formatters';
+import { sanitizeExternalSocialUrl, SocialPlatformIcon } from '../utils/socialLinks';
 
 function formatPriceByCurrency(
   product: Product,
@@ -377,6 +379,50 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
             </button>
           )}
         </section>
+
+        {/* 7B. Redes Sociales y Comunidad */}
+        {(() => {
+          const activeSocials = (settings.social_links || []).filter(
+            (s) => s.active && sanitizeExternalSocialUrl(s.url).url
+          );
+          if (activeSocials.length === 0) return null;
+          return (
+            <section className="pt-2 border-t border-[#18181B]/10 space-y-2">
+              <span className="block text-xs font-semibold text-[#18181B]">
+                Únete y síguenos
+              </span>
+              <div className="space-y-1.5">
+                {activeSocials.map((soc) => {
+                  const safeHref = sanitizeExternalSocialUrl(soc.url).url;
+                  if (!safeHref) return null;
+                  return (
+                    <a
+                      key={soc.id}
+                      href={safeHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-md bg-white border border-[#18181B]/12 hover:border-[#C9A962] text-xs transition-colors"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <SocialPlatformIcon
+                          platform={soc.platform}
+                          className="w-3.5 h-3.5 text-[#9A7B36] shrink-0"
+                        />
+                        <span className="font-medium text-[#18181B] truncate">{soc.label}</span>
+                        {soc.handle && (
+                          <span className="text-[11px] text-[#18181B]/55 truncate">
+                            {soc.handle}
+                          </span>
+                        )}
+                      </span>
+                      <ExternalLink className="w-3 h-3 text-[#18181B]/45 shrink-0" />
+                    </a>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* 8. Artículos Guardados */}
         <section className="pt-2 border-t border-[#18181B]/10 space-y-2.5">

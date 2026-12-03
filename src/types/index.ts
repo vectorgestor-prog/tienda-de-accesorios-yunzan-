@@ -217,6 +217,27 @@ export interface Review {
   featured: boolean;
 }
 
+export type SocialPlatform =
+  | 'instagram'
+  | 'tiktok'
+  | 'facebook'
+  | 'youtube'
+  | 'whatsapp'
+  | 'telegram'
+  | 'x'
+  | 'threads'
+  | 'pinterest'
+  | 'other';
+
+export interface SocialLinkConfig {
+  id: string;
+  platform: SocialPlatform;
+  label: string;
+  handle?: string;
+  url: string;
+  active: boolean;
+}
+
 export interface StoreSettings {
   store_name: string;
   tagline: string;
@@ -248,6 +269,8 @@ export interface StoreSettings {
   auto_update_rates: boolean;
   // Métodos de pago
   payment_methods: PaymentMethodConfig[];
+  // Redes sociales y comunidades
+  social_links: SocialLinkConfig[];
   // Verificación Cloudflare Turnstile (solo clave pública y URL del Worker)
   turnstile_enabled: boolean;
   turnstile_site_key: string;

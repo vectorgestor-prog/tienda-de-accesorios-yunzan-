@@ -1,8 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { MessageCircle, ShieldCheck, Truck, Wifi, WifiOff } from 'lucide-react';
+import { ExternalLink, MessageCircle, ShieldCheck, Truck, Wifi, WifiOff } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { normalizeWhatsappNumber, sanitizeUrl } from '../utils/formatters';
+import { sanitizeExternalSocialUrl, SocialPlatformIcon } from '../utils/socialLinks';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const Footer: React.FC = () => {
@@ -123,7 +124,7 @@ export const Footer: React.FC = () => {
           </Link>
         </div>
 
-        <div className="md:col-span-4 space-y-2 text-sm">
+        <div className="md:col-span-4 space-y-3 text-sm">
           <p className="text-xs uppercase tracking-widest text-[#C9A962] font-medium mb-2">
             Contacto Directo
           </p>
@@ -137,6 +138,39 @@ export const Footer: React.FC = () => {
             <MessageCircle className="w-4 h-4" />
             Escribir por WhatsApp
           </a>
+
+          {(() => {
+            const activeSocials = (settings.social_links || []).filter(
+              (s) => s.active && sanitizeExternalSocialUrl(s.url).url
+            );
+            if (activeSocials.length === 0) return null;
+            return (
+              <div className="pt-3 border-t border-[#FAF7F2]/10 space-y-2">
+                <p className="text-[11px] uppercase tracking-widest text-[#C9A962] font-medium">
+                  Únete y Síguenos
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {activeSocials.map((soc) => {
+                    const safeHref = sanitizeExternalSocialUrl(soc.url).url;
+                    if (!safeHref) return null;
+                    return (
+                      <a
+                        key={soc.id}
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-[#FAF7F2]/20 bg-[#FAF7F2]/5 text-xs font-medium text-[#FAF7F2] hover:border-[#C9A962] hover:text-[#C9A962] transition-colors"
+                      >
+                        <SocialPlatformIcon platform={soc.platform} className="w-3.5 h-3.5 text-[#C9A962] shrink-0" />
+                        <span>{soc.label}</span>
+                        <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
+                      </a>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
 

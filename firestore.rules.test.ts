@@ -136,4 +136,12 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedResult: 'PERMISSION_DENIED',
     payload: { kyc_status: 'verified', document_number: '', kyc_id_front_path: '' },
   },
+  {
+    id: 17,
+    name: 'Script URI Injection in Store Social Links',
+    collectionPath: 'settings/store',
+    operation: 'update',
+    expectedResult: 'PERMISSION_DENIED',
+    payload: { social_links: [{ id: 'soc-1', platform: 'instagram', label: 'X', url: 'javascript:alert(1)', active: true }] },
+  },
 ];

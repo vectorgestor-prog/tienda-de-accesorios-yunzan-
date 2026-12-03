@@ -189,6 +189,19 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidSocialLink(link) {
+      return link is map
+        && link.keys().hasAll(['id', 'platform', 'label', 'url', 'active'])
+        && link.keys().hasOnly(['id', 'platform', 'label', 'handle', 'url', 'active'])
+        && isValidId(link.id)
+        && link.platform in ['instagram', 'tiktok', 'facebook', 'youtube', 'whatsapp', 'telegram', 'x', 'threads', 'pinterest', 'other']
+        && isStr(link.label, 1, 80)
+        && (!('handle' in link) || isStr(link.handle, 0, 80))
+        && isStr(link.url, 8, 500)
+        && link.url.matches('^https?://.+')
+        && link.active is bool;
+    }
+
     function isValidSettings(data) {
       return data.keys().hasAll([
           'store_name', 'tagline', 'logo_url', 'whatsapp_number', 'partner_code',
@@ -197,8 +210,8 @@ service cloud.firestore {
           'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
           'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
           'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
-          'payment_methods', 'turnstile_enabled', 'turnstile_site_key', 'turnstile_verify_url',
-          'turnstile_theme', 'updatedAt'
+          'payment_methods', 'social_links', 'turnstile_enabled', 'turnstile_site_key',
+          'turnstile_verify_url', 'turnstile_theme', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'store_name', 'tagline', 'logo_url', 'whatsapp_number', 'partner_code',
@@ -207,8 +220,8 @@ service cloud.firestore {
           'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
           'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
           'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
-          'payment_methods', 'turnstile_enabled', 'turnstile_site_key', 'turnstile_verify_url',
-          'turnstile_theme', 'updatedAt'
+          'payment_methods', 'social_links', 'turnstile_enabled', 'turnstile_site_key',
+          'turnstile_verify_url', 'turnstile_theme', 'updatedAt'
         ])
         && isStr(data.store_name, 1, 160)
         && isStr(data.tagline, 0, 300)
@@ -239,6 +252,9 @@ service cloud.firestore {
         && data.payment_methods is list
         && data.payment_methods.size() <= 30
         && (data.payment_methods.size() == 0 || data.payment_methods[0] is map)
+        && data.social_links is list
+        && data.social_links.size() <= 15
+        && (data.social_links.size() == 0 || isValidSocialLink(data.social_links[0]))
         && data.turnstile_enabled is bool
         && isStr(data.turnstile_site_key, 0, 200)
         && isStr(data.turnstile_verify_url, 0, 300)
@@ -607,8 +623,8 @@ service cloud.firestore {
           'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
           'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
           'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
-          'payment_methods', 'turnstile_enabled', 'turnstile_site_key', 'turnstile_verify_url',
-          'turnstile_theme', 'updatedAt'
+          'payment_methods', 'social_links', 'turnstile_enabled', 'turnstile_site_key',
+          'turnstile_verify_url', 'turnstile_theme', 'updatedAt'
         ]);
       allow delete: if isValidId(settingId) && isAdmin();
     }
