@@ -72,6 +72,7 @@ export const CartDrawer: React.FC = () => {
   const [turnstileStatus, setTurnstileStatus] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [saveProfileOnCheckout, setSaveProfileOnCheckout] = useState(true);
+  const [acceptedLegalTerms, setAcceptedLegalTerms] = useState(false);
   const prefilledKeyRef = useRef('');
   const [confirmed, setConfirmed] = useState<{
     order: Order;
@@ -199,6 +200,13 @@ export const CartDrawer: React.FC = () => {
       return;
     }
 
+    if (!acceptedLegalTerms) {
+      setErrorMsg(
+        'Debes aceptar los Términos y Condiciones, Política de Garantía e Higiene y Privacidad antes de emitir tu pedido.'
+      );
+      return;
+    }
+
     if (turnstileActive && !turnstileToken) {
       const msg = 'Por favor, completa la verificación de seguridad.';
       setTurnstileStatus(msg);
@@ -230,12 +238,18 @@ export const CartDrawer: React.FC = () => {
         setTurnstileStatus('Verificación exitosa. Procesando solicitud...');
       }
 
+      const legalStamp = `[T&C/Garantía aceptados ${new Date().toISOString().slice(0, 16)}Z]`;
+      const trimmedUserNotes = customerNotes.trim();
+      const combinedNotes = trimmedUserNotes
+        ? `${trimmedUserNotes.slice(0, Math.max(0, 495 - legalStamp.length))} · ${legalStamp}`.slice(0, 500)
+        : legalStamp;
+
       const result = await placeOrder({
         customerName: customerName.trim(),
         customerDocument: customerDocument.trim().toUpperCase(),
         customerPhone: customerPhone.trim(),
         customerAddress: customerAddress.trim(),
-        customerNotes: customerNotes.trim(),
+        customerNotes: combinedNotes,
         paymentMethod: selectedMethod.id,
         paymentReference: paymentReference.trim(),
       });
@@ -722,6 +736,45 @@ export const CartDrawer: React.FC = () => {
                     <span>Guardar estos datos de contacto y entrega en Mi Cuenta Yunzan</span>
                   </label>
                 )}
+
+                <label className="flex items-start gap-2 text-xs text-white/85 cursor-pointer p-3 rounded-xl border border-[#D4AF37]/30 bg-black/35">
+                  <input
+                    type="checkbox"
+                    checked={acceptedLegalTerms}
+                    onChange={(e) => {
+                      setAcceptedLegalTerms(e.target.checked);
+                      if (e.target.checked) setErrorMsg('');
+                    }}
+                    className="mt-0.5 accent-[#DC2626] shrink-0"
+                  />
+                  <span className="leading-relaxed">
+                    Acepto los{' '}
+                    <Link
+                      to="/legal#terminos"
+                      onClick={resetAndClose}
+                      className="text-[#F3D37A] underline font-semibold"
+                    >
+                      Términos y Condiciones
+                    </Link>
+                    , la{' '}
+                    <Link
+                      to="/legal#garantia"
+                      onClick={resetAndClose}
+                      className="text-[#F3D37A] underline font-semibold"
+                    >
+                      Política de Garantía e Higiene Capilar
+                    </Link>{' '}
+                    y la{' '}
+                    <Link
+                      to="/legal#privacidad"
+                      onClick={resetAndClose}
+                      className="text-[#F3D37A] underline font-semibold"
+                    >
+                      Política de Privacidad
+                    </Link>
+                    .
+                  </span>
+                </label>
 
                 {turnstileActive && (
                   <div className="p-3 rounded-xl border border-white/15 bg-black/45 space-y-2">

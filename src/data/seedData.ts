@@ -4,6 +4,7 @@ import {
   Category,
   CompletedTransaction,
   Invoice,
+  LegalCertificateConfig,
   Order,
   PaymentMethodConfig,
   Product,
@@ -39,6 +40,81 @@ export const DEFAULT_STORE_COORDS = { lat: 10.479972, lng: -66.917328 } as const
 export const DEFAULT_PAYMENT_METHODS: PaymentMethodConfig[] = [];
 export const DEFAULT_SOCIAL_LINKS: SocialLinkConfig[] = [];
 
+export const DEFAULT_LEGAL_CERTIFICATES: LegalCertificateConfig[] = [
+  {
+    id: 'cert-fiscal-seniat',
+    code: 'SNAT-2011-0071',
+    title: 'Certificado de Emisión Fiscal Digital (IVA / IGTF / BCV)',
+    issuer: 'Normativa Tributaria SENIAT · República Bolivariana de Venezuela',
+    category: 'fiscal',
+    status: 'vigente',
+    issued_at: '2026-01-01',
+    summary:
+      'Acredita que toda venta procesada en la plataforma emite factura digital numerada con N° de Control, cálculo discriminado de IVA (16%), IGTF (3% en divisas cuando aplica) y conversión legal a tasa oficial BCV.',
+    active: true,
+  },
+  {
+    id: 'cert-comercio-electronico',
+    code: 'LMDFE-1204-YZ',
+    title: 'Certificado de Contratación Electrónica y Firma de Mensajes de Datos',
+    issuer: 'Cumplimiento Ley sobre Mensajes de Datos y Firmas Electrónicas (Decreto N° 1.204)',
+    category: 'comercial',
+    status: 'vigente',
+    issued_at: '2026-01-01',
+    summary:
+      'Garantiza la trazabilidad probatoria de cada pedido mediante código único YZ, consentimiento expreso de Términos y Condiciones antes de contratar y sellos de tiempo generados en servidor.',
+    active: true,
+  },
+  {
+    id: 'cert-origen-zhujai',
+    code: 'ZHUJAI-ALLY-2026',
+    title: 'Certificado de Alianza Comercial y Calidad de Origen Zhu Jai',
+    issuer: 'Zhu Jai International Commercial Partner (Zhuhai, China)',
+    category: 'origen',
+    status: 'verificado',
+    issued_at: '2026-01-01',
+    summary:
+      'Respalda la cadena directa de suministro e inspección de calidad en fábrica para pelucas 100% cabello natural Remy, mallas HD Lace, extensiones y accesorios capilares de alta gama al detal y mayor.',
+    active: true,
+  },
+  {
+    id: 'cert-privacidad-kyc',
+    code: 'KYC-AML-CFT-01',
+    title: 'Certificado de Privacidad, Aislamiento PII y Debida Diligencia KYC',
+    issuer: 'Unidad de Cumplimiento y Protección de Datos · Adornos Elegantes Yunzan',
+    category: 'privacidad',
+    status: 'verificado',
+    issued_at: '2026-01-01',
+    summary:
+      'Protege la información personal (Cédula/RIF, selfies y comprobantes KYC) con acceso restringido por UID propietario y bloqueo inmutable tras verificación, en resguardo contra fraude y legitimación de capitales.',
+    active: true,
+  },
+  {
+    id: 'cert-seguridad-tecnica',
+    code: 'TLS-ZT-2026',
+    title: 'Certificado de Seguridad de Transporte TLS, Zero-Trust y Anti-Bots',
+    issuer: 'Infraestructura Cloud TLS + Google OAuth + Cloudflare Turnstile',
+    category: 'seguridad',
+    status: 'verificado',
+    issued_at: '2026-01-01',
+    summary:
+      'Todas las comunicaciones operan cifradas vía HTTPS/TLS con autenticación verificada, reglas de seguridad Zero-Trust en base de datos, sanitización anti-XSS y validación Cloudflare Turnstile configurable.',
+    active: true,
+  },
+  {
+    id: 'cert-garantia-calidad',
+    code: 'HYG-WAR-48H',
+    title: 'Certificado de Garantía Comercial, Higiene Capilar y Defensa al Consumidor',
+    issuer: 'Política Corporativa de Calidad y Posventa · Caracas, Distrito Capital',
+    category: 'calidad',
+    status: 'vigente',
+    issued_at: '2026-01-01',
+    summary:
+      'Establece inspección previa al despacho, cobertura de 48 horas hábiles por defectos de fábrica, normas estrictas de inviolabilidad higiénica en piezas capilares y canales formales de atención.',
+    active: true,
+  },
+];
+
 export const DEFAULT_SETTINGS: StoreSettings = {
   store_name: 'Adornos Elegantes Yunzan',
   tagline: 'Mayorista de Pelucas, Extensiones y Accesorios para el Cabello',
@@ -68,6 +144,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   auto_update_rates: true,
   payment_methods: DEFAULT_PAYMENT_METHODS,
   social_links: DEFAULT_SOCIAL_LINKS,
+  legal_certificates: DEFAULT_LEGAL_CERTIFICATES,
   turnstile_enabled: Boolean(
     import.meta.env.VITE_TURNSTILE_SITE_KEY && import.meta.env.VITE_TURNSTILE_VERIFY_URL
   ),

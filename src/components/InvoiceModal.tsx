@@ -218,13 +218,15 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end pt-2">
             <div className="text-[11px] text-[#18181B]/70 leading-relaxed space-y-1.5 border border-[#18181B]/10 rounded-lg p-3.5 bg-[#FAF7F2]">
               <p className="font-semibold text-[#18181B]">
-                Normativa Fiscal República Bolivariana de Venezuela
+                Normativa Fiscal y Blindaje Jurídico Electrónico
               </p>
               <p>
-                Documento emitido conforme a los lineamientos de la Providencia Administrativa SENIAT
-                N° SNAT/2011/0071 y Art. 25 de la Ley del IVA. Los montos expresados en divisas
-                reflejan su equivalente legal en Bolívares (Bs.) a la tasa oficial publicada por el
-                Banco Central de Venezuela (BCV) vigente a la fecha de emisión.
+                Documento emitido conforme a la Providencia Administrativa SENIAT N° SNAT/2011/0071,
+                Art. 25 de la Ley del IVA y la Ley sobre Mensajes de Datos y Firmas Electrónicas.
+                Los montos expresados en divisas reflejan su equivalente legal en Bolívares (Bs.) a
+                la tasa oficial del BCV vigente. Mercancía respaldada por cadena de calidad Zhu Jai
+                y sujeta a Política de Garantía e Higiene Capilar (48h por defecto de fábrica con
+                precinto inviolado).
               </p>
             </div>
 

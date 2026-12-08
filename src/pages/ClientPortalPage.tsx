@@ -100,6 +100,7 @@ export const ClientPortalPage: React.FC = () => {
   const [savingError, setSavingError] = useState('');
   const [savingBusy, setSavingBusy] = useState(false);
   const [uploadingField, setUploadingField] = useState<'front' | 'selfie' | null>(null);
+  const [acceptedKycLegal, setAcceptedKycLegal] = useState(false);
 
   const isDirtyRef = useRef(false);
   const lastHydratedKeyRef = useRef('');
@@ -230,6 +231,7 @@ export const ClientPortalPage: React.FC = () => {
     },
     { label: 'Foto documento frontal', ok: crmForm.kyc_id_front_path.trim().length >= 20 },
     { label: 'Selfie o comprobante', ok: crmForm.kyc_selfie_path.trim().length >= 20 },
+    { label: 'Declaración jurada y privacidad KYC', ok: acceptedKycLegal },
   ];
   const isKycReady = kycReadinessChecks.every((item) => item.ok);
 
@@ -639,22 +641,45 @@ export const ClientPortalPage: React.FC = () => {
             </div>
 
             {!isKycVerified && (
-              <div className="p-3 rounded-lg bg-black/35 border border-white/15">
-                <p className="text-[11px] font-semibold text-[#F3D37A] mb-1.5">
-                  Requisitos para verificación KYC:
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-                  {kycReadinessChecks.map((check) => (
-                    <span
-                      key={check.label}
-                      className={`text-[11px] flex items-center gap-1.5 ${
-                        check.ok ? 'text-emerald-300 font-medium' : 'text-white/55'
-                      }`}
-                    >
-                      <span>{check.ok ? '✓' : '○'}</span>
-                      <span>{check.label}</span>
-                    </span>
-                  ))}
+              <div className="space-y-3">
+                <label className="flex items-start gap-2.5 p-3 rounded-lg bg-black/40 border border-[#D4AF37]/30 text-xs text-white/85 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={acceptedKycLegal}
+                    onChange={(e) => {
+                      setAcceptedKycLegal(e.target.checked);
+                      if (e.target.checked) setSavingError('');
+                    }}
+                    className="mt-0.5 accent-[#DC2626] shrink-0"
+                  />
+                  <span className="leading-relaxed">
+                    Declaro bajo fe de juramento que los documentos e identidad suministrados son
+                    auténticos y autorizo su tratamiento confidencial exclusivo para validación KYC y
+                    prevención AML/CFT conforme a la{' '}
+                    <Link to="/legal#privacidad" className="text-[#F3D37A] underline font-semibold">
+                      Política de Privacidad y Blindaje Jurídico
+                    </Link>
+                    .
+                  </span>
+                </label>
+
+                <div className="p-3 rounded-lg bg-black/35 border border-white/15">
+                  <p className="text-[11px] font-semibold text-[#F3D37A] mb-1.5">
+                    Requisitos para verificación KYC:
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                    {kycReadinessChecks.map((check) => (
+                      <span
+                        key={check.label}
+                        className={`text-[11px] flex items-center gap-1.5 ${
+                          check.ok ? 'text-emerald-300 font-medium' : 'text-white/55'
+                        }`}
+                      >
+                        <span>{check.ok ? '✓' : '○'}</span>
+                        <span>{check.label}</span>
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}

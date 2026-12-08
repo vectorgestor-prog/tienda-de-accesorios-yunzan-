@@ -202,6 +202,23 @@ service cloud.firestore {
         && link.active is bool;
     }
 
+    function isValidLegalCertificate(cert) {
+      return cert is map
+        && cert.keys().hasAll(['id', 'code', 'title', 'issuer', 'category', 'status', 'issued_at', 'summary', 'active'])
+        && cert.keys().hasOnly(['id', 'code', 'title', 'issuer', 'category', 'status', 'issued_at', 'expires_at', 'document_url', 'summary', 'active'])
+        && isValidId(cert.id)
+        && isStr(cert.code, 1, 80)
+        && isStr(cert.title, 1, 160)
+        && isStr(cert.issuer, 1, 160)
+        && cert.category in ['fiscal', 'comercial', 'calidad', 'privacidad', 'seguridad', 'origen']
+        && cert.status in ['vigente', 'en_tramite', 'verificado']
+        && isStr(cert.issued_at, 1, 64)
+        && (!('expires_at' in cert) || isStr(cert.expires_at, 0, 64))
+        && (!('document_url' in cert) || cert.document_url == '' || (isStr(cert.document_url, 8, 500) && cert.document_url.matches('^https://.+')))
+        && isStr(cert.summary, 1, 600)
+        && cert.active is bool;
+    }
+
     function isValidSettings(data) {
       return data.keys().hasAll([
           'store_name', 'tagline', 'logo_url', 'whatsapp_number', 'partner_code',
@@ -210,7 +227,7 @@ service cloud.firestore {
           'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
           'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
           'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
-          'payment_methods', 'social_links', 'turnstile_enabled', 'turnstile_site_key',
+          'payment_methods', 'social_links', 'legal_certificates', 'turnstile_enabled', 'turnstile_site_key',
           'turnstile_verify_url', 'turnstile_theme', 'updatedAt'
         ])
         && data.keys().hasOnly([
@@ -220,7 +237,7 @@ service cloud.firestore {
           'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
           'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
           'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
-          'payment_methods', 'social_links', 'turnstile_enabled', 'turnstile_site_key',
+          'payment_methods', 'social_links', 'legal_certificates', 'turnstile_enabled', 'turnstile_site_key',
           'turnstile_verify_url', 'turnstile_theme', 'updatedAt'
         ])
         && isStr(data.store_name, 1, 160)
@@ -255,6 +272,9 @@ service cloud.firestore {
         && data.social_links is list
         && data.social_links.size() <= 15
         && (data.social_links.size() == 0 || isValidSocialLink(data.social_links[0]))
+        && data.legal_certificates is list
+        && data.legal_certificates.size() <= 20
+        && (data.legal_certificates.size() == 0 || isValidLegalCertificate(data.legal_certificates[0]))
         && data.turnstile_enabled is bool
         && isStr(data.turnstile_site_key, 0, 200)
         && isStr(data.turnstile_verify_url, 0, 300)
@@ -680,7 +700,7 @@ service cloud.firestore {
           'store_lat', 'store_lng', 'store_hours', 'flash_sale_end',
           'fiscal_razon_social', 'fiscal_rif', 'iva_percent', 'igtf_percent', 'enable_igtf',
           'bcv_rate', 'binance_usdt_rate', 'rates_updated_at', 'auto_update_rates',
-          'payment_methods', 'social_links', 'turnstile_enabled', 'turnstile_site_key',
+          'payment_methods', 'social_links', 'legal_certificates', 'turnstile_enabled', 'turnstile_site_key',
           'turnstile_verify_url', 'turnstile_theme', 'updatedAt'
         ]);
       allow delete: if isValidId(settingId) && isAdmin();

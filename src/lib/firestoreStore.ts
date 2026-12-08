@@ -792,6 +792,45 @@ export async function saveSettingsInFirestore(settings: StoreSettings): Promise<
     auto_update_rates: settings.auto_update_rates,
     payment_methods: Array.isArray(settings.payment_methods) ? settings.payment_methods : [],
     social_links: Array.isArray(settings.social_links) ? settings.social_links : [],
+    legal_certificates: (Array.isArray(settings.legal_certificates)
+      ? settings.legal_certificates
+      : []
+    )
+      .slice(0, 20)
+      .map((cert, idx) => {
+        const safeId = sanitizeFirestoreDocId(cert.id || `cert-${idx + 1}`, 'cert');
+        const safeCategory = (
+          ['fiscal', 'comercial', 'calidad', 'privacidad', 'seguridad', 'origen'] as const
+        ).includes(cert.category)
+          ? cert.category
+          : 'comercial';
+        const safeStatus = (['vigente', 'en_tramite', 'verificado'] as const).includes(
+          cert.status
+        )
+          ? cert.status
+          : 'vigente';
+        const rawDocUrl = String(cert.document_url || '').trim().slice(0, 500);
+        const safeDocUrl = /^https:\/\/.+/i.test(rawDocUrl) ? rawDocUrl : '';
+        return {
+          id: safeId,
+          code: String(cert.code || 'CERT-YZ').trim().slice(0, 80) || 'CERT-YZ',
+          title: String(cert.title || 'Certificado').trim().slice(0, 160) || 'Certificado',
+          issuer:
+            String(cert.issuer || settings.fiscal_razon_social || 'Adornos Elegantes Yunzan')
+              .trim()
+              .slice(0, 160) || 'Adornos Elegantes Yunzan',
+          category: safeCategory,
+          status: safeStatus,
+          issued_at:
+            String(cert.issued_at || new Date().toISOString().slice(0, 10))
+              .trim()
+              .slice(0, 64) || new Date().toISOString().slice(0, 10),
+          ...(cert.expires_at ? { expires_at: String(cert.expires_at).trim().slice(0, 64) } : {}),
+          ...(safeDocUrl ? { document_url: safeDocUrl } : { document_url: '' }),
+          summary: String(cert.summary || 'Certificado registrado en plataforma.').trim().slice(0, 600) || 'Certificado registrado en plataforma.',
+          active: cert.active !== false,
+        };
+      }),
     turnstile_enabled: settings.turnstile_enabled,
     turnstile_site_key: settings.turnstile_site_key,
     turnstile_verify_url: settings.turnstile_verify_url,

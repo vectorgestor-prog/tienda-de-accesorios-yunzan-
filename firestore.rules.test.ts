@@ -152,4 +152,27 @@ export const DIRTY_DOZEN_PAYLOADS: DirtyDozenCase[] = [
     expectedResult: 'PERMISSION_DENIED',
     payload: { total_clicks: 999999, user_id: 'other-uid' },
   },
+  {
+    id: 19,
+    name: 'Script URI Injection in Store Legal Certificates',
+    collectionPath: 'settings/store',
+    operation: 'update',
+    expectedResult: 'PERMISSION_DENIED',
+    payload: {
+      legal_certificates: [
+        {
+          id: 'cert-1',
+          code: 'X',
+          title: 'Fake',
+          issuer: 'X',
+          category: 'fiscal',
+          status: 'vigente',
+          issued_at: '2026-01-01',
+          document_url: 'javascript:alert(1)',
+          summary: 'X',
+          active: true,
+        },
+      ],
+    },
+  },
 ];

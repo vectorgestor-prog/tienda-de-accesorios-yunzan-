@@ -8,9 +8,11 @@ import {
 } from 'firebase/auth';
 import {
   doc,
+  type Firestore,
   getDoc,
   getDocFromServer,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
   serverTimestamp,
@@ -24,15 +26,37 @@ export const ADMIN_BOOTSTRAP_UIDS = ['mmdcYJHhLcYVzJ1RQOZsvv6fv0N2'] as const;
 
 const app = initializeApp(firebaseConfig);
 
-export const db = initializeFirestore(
-  app,
-  {
-    localCache: persistentLocalCache({
-      tabManager: persistentMultipleTabManager(),
-    }),
-  },
-  firebaseConfig.firestoreDatabaseId
-);
+function createFirestoreClient(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 15,
+        },
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  } catch {
+    return initializeFirestore(
+      app,
+      {
+        localCache: memoryLocalCache(),
+        experimentalForceLongPolling: true,
+        experimentalLongPollingOptions: {
+          timeoutSeconds: 15,
+        },
+      },
+      firebaseConfig.firestoreDatabaseId
+    );
+  }
+}
+
+export const db = createFirestoreClient();
 
 export const auth = getAuth(app);
 export const googleAuthProvider = new GoogleAuthProvider();
@@ -148,9 +172,12 @@ export async function syncFirebaseUserDoc(user: FirebaseUser): Promise<'admin' |
       });
     }
   } catch (error) {
+    const msg = (error instanceof Error ? error.message : String(error)).toLowerCase();
     if (
-      error instanceof Error &&
-      (error.message.includes('offline') || error.message.includes('network'))
+      msg.includes('offline') ||
+      msg.includes('unavailable') ||
+      msg.includes('network') ||
+      msg.includes('timeout')
     ) {
       return role;
     }

@@ -238,6 +238,30 @@ export interface SocialLinkConfig {
   active: boolean;
 }
 
+export type LegalCertificateCategory =
+  | 'fiscal'
+  | 'comercial'
+  | 'calidad'
+  | 'privacidad'
+  | 'seguridad'
+  | 'origen';
+
+export type LegalCertificateStatus = 'vigente' | 'en_tramite' | 'verificado';
+
+export interface LegalCertificateConfig {
+  id: string;
+  code: string;
+  title: string;
+  issuer: string;
+  category: LegalCertificateCategory;
+  status: LegalCertificateStatus;
+  issued_at: string;
+  expires_at?: string;
+  document_url?: string;
+  summary: string;
+  active: boolean;
+}
+
 export interface StoreSettings {
   store_name: string;
   tagline: string;
@@ -271,6 +295,8 @@ export interface StoreSettings {
   payment_methods: PaymentMethodConfig[];
   // Redes sociales y comunidades
   social_links: SocialLinkConfig[];
+  // Certificados legales, fiscales, calidad y origen comercial
+  legal_certificates: LegalCertificateConfig[];
   // Verificación Cloudflare Turnstile (solo clave pública y URL del Worker)
   turnstile_enabled: boolean;
   turnstile_site_key: string;

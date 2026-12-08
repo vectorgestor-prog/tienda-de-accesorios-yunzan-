@@ -21,6 +21,7 @@ import {
   Plus,
   Receipt,
   RefreshCw,
+  Scale,
   Settings,
   Share2,
   ShieldCheck,
@@ -44,6 +45,9 @@ import {
   Banner,
   Category,
   InvoiceStatus,
+  LegalCertificateCategory,
+  LegalCertificateConfig,
+  LegalCertificateStatus,
   OrderStatus,
   PaymentCurrencyMode,
   PaymentMethodConfig,
@@ -225,6 +229,28 @@ export const AdminPage: React.FC = () => {
     active: true,
   });
   const [socialError, setSocialError] = useState('');
+  const [newCert, setNewCert] = useState<{
+    code: string;
+    title: string;
+    issuer: string;
+    category: LegalCertificateCategory;
+    status: LegalCertificateStatus;
+    issued_at: string;
+    expires_at: string;
+    document_url: string;
+    summary: string;
+  }>({
+    code: '',
+    title: '',
+    issuer: '',
+    category: 'comercial',
+    status: 'vigente',
+    issued_at: new Date().toISOString().slice(0, 10),
+    expires_at: '',
+    document_url: '',
+    summary: '',
+  });
+  const [certError, setCertError] = useState('');
 
   useEffect(() => {
     setCfgForm(settings);
@@ -2836,6 +2862,365 @@ export const AdminPage: React.FC = () => {
                 ))}
               </div>
             )}
+          </div>
+
+          {/* Legal Certificates & Compliance Registry */}
+          <div className="pt-5 border-t border-white/15 space-y-4">
+            <div className="flex items-center gap-2">
+              <Scale className="w-5 h-5 text-[#F3D37A]" />
+              <div>
+                <h3 className="font-serif text-lg font-semibold text-white">
+                  Certificados Legales y Blindaje Jurídico (/legal)
+                </h3>
+                <p className="text-xs text-white/65 mt-0.5">
+                  Registra folios oficiales (Registro Mercantil, Patente Municipal, SENCAMER, SAPI,
+                  Certificados de Origen Zhu Jai o documentos HTTPS) visibles en la web.
+                </p>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl border border-[#D4AF37]/40 bg-black/35 space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#F3D37A]">
+                Agregar nuevo certificado o registro oficial
+              </p>
+
+              {certError && (
+                <p className="text-xs text-[#FCA5A5] bg-[#7F1D1D]/45 border border-[#DC2626]/60 rounded p-2">
+                  {certError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-white/80 mb-1">
+                    Código / Folio *
+                  </label>
+                  <input
+                    type="text"
+                    value={newCert.code}
+                    onChange={(e) => {
+                      setCertError('');
+                      setNewCert({ ...newCert, code: e.target.value });
+                    }}
+                    placeholder="Ej. RM-CCS-2026-01"
+                    className="w-full px-3 py-2 text-xs font-mono crystal-input rounded-md"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-white/80 mb-1">
+                    Título del Certificado *
+                  </label>
+                  <input
+                    type="text"
+                    value={newCert.title}
+                    onChange={(e) => {
+                      setCertError('');
+                      setNewCert({ ...newCert, title: e.target.value });
+                    }}
+                    placeholder="Ej. Registro Mercantil Primero del Distrito Capital"
+                    className="w-full px-3 py-2 text-xs crystal-input rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-white/80 mb-1">
+                    Categoría
+                  </label>
+                  <select
+                    value={newCert.category}
+                    onChange={(e) =>
+                      setNewCert({
+                        ...newCert,
+                        category: e.target.value as LegalCertificateCategory,
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs crystal-input rounded-md"
+                  >
+                    <option value="fiscal">Fiscal y Tributario</option>
+                    <option value="comercial">Comercio / Registro Mercantil</option>
+                    <option value="origen">Origen y Calidad Zhu Jai</option>
+                    <option value="privacidad">Privacidad y KYC (AML)</option>
+                    <option value="seguridad">Seguridad y Cifrado</option>
+                    <option value="calidad">Garantía e Higiene</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-white/80 mb-1">
+                    Estado
+                  </label>
+                  <select
+                    value={newCert.status}
+                    onChange={(e) =>
+                      setNewCert({
+                        ...newCert,
+                        status: e.target.value as LegalCertificateStatus,
+                      })
+                    }
+                    className="w-full px-3 py-2 text-xs crystal-input rounded-md"
+                  >
+                    <option value="vigente">Vigente</option>
+                    <option value="verificado">Verificado</option>
+                    <option value="en_tramite">En actualización</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-white/80 mb-1">
+                    Fecha de Emisión
+                  </label>
+                  <input
+                    type="date"
+                    value={newCert.issued_at}
+                    onChange={(e) => setNewCert({ ...newCert, issued_at: e.target.value })}
+                    className="w-full px-3 py-2 text-xs font-mono crystal-input rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-white/80 mb-1">
+                    Entidad Emisora *
+                  </label>
+                  <input
+                    type="text"
+                    value={newCert.issuer}
+                    onChange={(e) => {
+                      setCertError('');
+                      setNewCert({ ...newCert, issuer: e.target.value });
+                    }}
+                    placeholder="Ej. SAREN / SENIAT / SENCAMER / Zhu Jai"
+                    className="w-full px-3 py-2 text-xs crystal-input rounded-md"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-white/80 mb-1">
+                    URL Respaldo PDF (opcional, debe iniciar por https://)
+                  </label>
+                  <input
+                    type="url"
+                    value={newCert.document_url}
+                    onChange={(e) => {
+                      setCertError('');
+                      setNewCert({ ...newCert, document_url: e.target.value });
+                    }}
+                    placeholder="https://..."
+                    className="w-full px-3 py-2 text-xs font-mono crystal-input rounded-md"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-white/80 mb-1">
+                  Descripción y Alcance Jurídico *
+                </label>
+                <textarea
+                  rows={2}
+                  value={newCert.summary}
+                  onChange={(e) => {
+                    setCertError('');
+                    setNewCert({ ...newCert, summary: e.target.value });
+                  }}
+                  placeholder="Describe el alcance legal, vigencia o cobertura del certificado..."
+                  className="w-full px-3 py-2 text-xs crystal-input rounded-md"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setCertError('');
+                    setCfgSaved('');
+                    const code = newCert.code.trim();
+                    const title = newCert.title.trim();
+                    const issuer = newCert.issuer.trim();
+                    const summary = newCert.summary.trim();
+                    const docUrl = newCert.document_url.trim();
+                    if (!code || !title || !issuer || !summary) {
+                      setCertError(
+                        'Completa Código/Folio, Título, Entidad Emisora y Descripción.'
+                      );
+                      return;
+                    }
+                    if (docUrl && !/^https:\/\/.+/i.test(docUrl)) {
+                      setCertError('La URL del documento debe iniciar por https://');
+                      return;
+                    }
+                    const currentCerts = Array.isArray(cfgForm.legal_certificates)
+                      ? cfgForm.legal_certificates
+                      : [];
+                    if (currentCerts.length >= 20) {
+                      setCertError('Máximo 20 certificados permitidos.');
+                      return;
+                    }
+                    const created: LegalCertificateConfig = {
+                      id: `cert-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                      code: code.slice(0, 80),
+                      title: title.slice(0, 160),
+                      issuer: issuer.slice(0, 160),
+                      category: newCert.category,
+                      status: newCert.status,
+                      issued_at: newCert.issued_at || new Date().toISOString().slice(0, 10),
+                      ...(newCert.expires_at ? { expires_at: newCert.expires_at } : {}),
+                      document_url: docUrl.slice(0, 500),
+                      summary: summary.slice(0, 600),
+                      active: true,
+                    };
+                    const nextSettings: StoreSettings = {
+                      ...cfgForm,
+                      legal_certificates: [...currentCerts, created],
+                    };
+                    setCfgForm(nextSettings);
+                    setNewCert({
+                      code: '',
+                      title: '',
+                      issuer: '',
+                      category: 'comercial',
+                      status: 'vigente',
+                      issued_at: new Date().toISOString().slice(0, 10),
+                      expires_at: '',
+                      document_url: '',
+                      summary: '',
+                    });
+                    try {
+                      await saveSettings(nextSettings);
+                      setCfgSaved(`Certificado "${created.title}" guardado en el Centro Jurídico.`);
+                    } catch (err) {
+                      setCfgForm(cfgForm);
+                      setCertError(
+                        err instanceof Error
+                          ? err.message
+                          : 'No se pudo guardar el certificado.'
+                      );
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg crystal-crimson text-white text-xs font-semibold transition-all cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Agregar Certificado
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2.5">
+              {(cfgForm.legal_certificates || []).map((cert, idx) => (
+                <div key={cert.id} className="p-3.5 rounded-xl crystal-card space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={cert.active !== false}
+                        aria-label={`Mostrar ${cert.title}`}
+                        onChange={(e) => {
+                          const next = [...(cfgForm.legal_certificates || [])];
+                          next[idx] = { ...cert, active: e.target.checked };
+                          setCfgForm({ ...cfgForm, legal_certificates: next });
+                        }}
+                        className="accent-[#DC2626]"
+                      />
+                      <input
+                        type="text"
+                        value={cert.code}
+                        onChange={(e) => {
+                          const next = [...(cfgForm.legal_certificates || [])];
+                          next[idx] = { ...cert, code: e.target.value };
+                          setCfgForm({ ...cfgForm, legal_certificates: next });
+                        }}
+                        className="w-36 px-2.5 py-1 text-xs font-mono crystal-input rounded"
+                      />
+                      <input
+                        type="text"
+                        value={cert.title}
+                        onChange={(e) => {
+                          const next = [...(cfgForm.legal_certificates || [])];
+                          next[idx] = { ...cert, title: e.target.value };
+                          setCfgForm({ ...cfgForm, legal_certificates: next });
+                        }}
+                        className="flex-1 min-w-[200px] px-2.5 py-1 text-xs font-semibold crystal-input rounded"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={cert.status}
+                        onChange={(e) => {
+                          const next = [...(cfgForm.legal_certificates || [])];
+                          next[idx] = {
+                            ...cert,
+                            status: e.target.value as LegalCertificateStatus,
+                          };
+                          setCfgForm({ ...cfgForm, legal_certificates: next });
+                        }}
+                        className="px-2 py-1 text-[11px] crystal-input rounded"
+                      >
+                        <option value="vigente">Vigente</option>
+                        <option value="verificado">Verificado</option>
+                        <option value="en_tramite">En actualización</option>
+                      </select>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const nextCerts = (cfgForm.legal_certificates || []).filter(
+                            (item) => item.id !== cert.id
+                          );
+                          const nextSettings: StoreSettings = {
+                            ...cfgForm,
+                            legal_certificates: nextCerts,
+                          };
+                          setCfgForm(nextSettings);
+                          try {
+                            await saveSettings(nextSettings);
+                            setCfgSaved(`Certificado "${cert.title}" eliminado.`);
+                          } catch (err) {
+                            setCfgForm(cfgForm);
+                            setCertError(
+                              err instanceof Error
+                                ? err.message
+                                : 'No se pudo eliminar el certificado.'
+                            );
+                          }
+                        }}
+                        aria-label={`Eliminar ${cert.title}`}
+                        className="p-1.5 rounded border border-white/15 text-[#FCA5A5] hover:bg-[#7F1D1D]/45 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="text"
+                      value={cert.issuer}
+                      onChange={(e) => {
+                        const next = [...(cfgForm.legal_certificates || [])];
+                        next[idx] = { ...cert, issuer: e.target.value };
+                        setCfgForm({ ...cfgForm, legal_certificates: next });
+                      }}
+                      placeholder="Entidad emisora"
+                      className="px-2.5 py-1 text-xs crystal-input rounded"
+                    />
+                    <input
+                      type="url"
+                      value={cert.document_url || ''}
+                      onChange={(e) => {
+                        const next = [...(cfgForm.legal_certificates || [])];
+                        next[idx] = { ...cert, document_url: e.target.value };
+                        setCfgForm({ ...cfgForm, legal_certificates: next });
+                      }}
+                      placeholder="URL respaldo PDF (https://...)"
+                      className="px-2.5 py-1 text-xs font-mono crystal-input rounded"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Cloudflare Turnstile Anti-Bot Verification Configurator */}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, MessageCircle, ShieldCheck, Truck, Wifi, WifiOff } from 'lucide-react';
+import { ExternalLink, Globe2, MessageCircle, ShieldCheck, Truck, Wifi, WifiOff } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { normalizeWhatsappNumber, sanitizeUrl } from '../utils/formatters';
 import { sanitizeExternalSocialUrl, SocialPlatformIcon } from '../utils/socialLinks';
@@ -15,7 +15,17 @@ export const Footer: React.FC = () => {
     <footer className="bg-black/65 backdrop-blur-2xl text-white border-t border-[#D4AF37]/30">
       {/* Trust Strip */}
       <div className="border-b border-white/12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 sm:grid-cols-3 gap-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="flex items-start gap-3">
+            <Globe2 className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
+            <div>
+              <h3 className="font-serif text-lg font-semibold text-white">Respaldo Zhu Jai</h3>
+              <p className="text-xs text-white/70 mt-1">
+                Alianza estratégica con socio comercial en China para garantizar productos de alta calidad.
+              </p>
+            </div>
+          </div>
+
           <div className="flex items-start gap-3">
             <ShieldCheck className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
             <div>
@@ -117,6 +127,18 @@ export const Footer: React.FC = () => {
             className="block text-white/75 hover:text-[#F3D37A] transition-colors"
           >
             Portal CRM y Verificación KYC
+          </Link>
+          <Link
+            to="/legal"
+            className="block text-white/75 hover:text-[#F3D37A] transition-colors"
+          >
+            Certificados y Blindaje Jurídico
+          </Link>
+          <Link
+            to="/legal#terminos"
+            className="block text-white/60 hover:text-[#F3D37A] text-xs transition-colors"
+          >
+            Términos, Privacidad y Garantía
           </Link>
           <Link
             to="/admin"

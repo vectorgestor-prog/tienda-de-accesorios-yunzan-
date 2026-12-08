@@ -7,6 +7,7 @@ import { MapsProvider } from './components/MapsProvider';
 import { Navbar } from './components/Navbar';
 import { OptionsSidebar, SidebarEdgeTab } from './components/OptionsSidebar';
 import { OfflineIndicator } from './components/PWAInstallButton';
+import { PartnerNoticeBanner } from './components/PartnerNoticeBanner';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { RatesBar } from './components/RatesBar';
 import { WhatsAppFab } from './components/WhatsAppFab';
@@ -25,6 +26,9 @@ const TrackOrderPage = lazy(() =>
 );
 const InvoiceModal = lazy(() =>
   import('./components/InvoiceModal').then((m) => ({ default: m.InvoiceModal }))
+);
+const LegalCompliancePage = lazy(() =>
+  import('./pages/LegalCompliancePage').then((m) => ({ default: m.LegalCompliancePage }))
 );
 
 function RouteLoadingFallback() {
@@ -97,6 +101,7 @@ export default function App() {
 
               <Navbar />
               <RatesBar />
+              <PartnerNoticeBanner />
 
               <div className="flex-1 flex flex-col lg:flex-row min-w-0">
                 <OptionsSidebar />
@@ -106,6 +111,7 @@ export default function App() {
                       <Route path="/" element={<HomePage />} />
                       <Route path="/seguir" element={<TrackOrderPage />} />
                       <Route path="/cliente" element={<ClientPortalPage />} />
+                      <Route path="/legal" element={<LegalCompliancePage />} />
                       <Route path="/admin" element={<AdminPage />} />
                       <Route path="*" element={<HomePage />} />
                     </Routes>

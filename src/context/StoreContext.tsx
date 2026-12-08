@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { onAuthStateChanged } from 'firebase/auth';
 import {
   assetPath,
+  DEFAULT_LEGAL_CERTIFICATES,
   DEFAULT_PAYMENT_METHODS,
   DEFAULT_SETTINGS,
   DEFAULT_SOCIAL_LINKS,
@@ -348,6 +349,10 @@ function normalizeLegacyStoreLocationSettings(
   }
   if (!raw.background_color || raw.background_color.toUpperCase() === '#FAF7F2') {
     next.background_color = DEFAULT_SETTINGS.background_color;
+  }
+
+  if (!Array.isArray(raw.legal_certificates) || raw.legal_certificates.length === 0) {
+    next.legal_certificates = DEFAULT_LEGAL_CERTIFICATES;
   }
 
   return next;
@@ -1110,7 +1115,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (isOnlineRef.current && !offlineModeRef.current) {
         await syncPendingChanges();
-        await refreshData();
+        if (Date.now() - lastRemoteSyncRef.current > 15_000) {
+          await refreshData();
+        }
       }
     });
 
