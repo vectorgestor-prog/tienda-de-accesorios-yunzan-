@@ -9,6 +9,7 @@ import {
   useMapsLibrary,
 } from '@vis.gl/react-google-maps';
 import { Clock, ExternalLink, LocateFixed, MapPin, Navigation } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import { DEFAULT_STORE_COORDS } from '../data/seedData';
 import { captureStoreLocationWithAddress, MAPS_API_KEY } from '../utils/storeLocation';
@@ -77,6 +78,7 @@ export const StoreLocationPreviewMap: React.FC<StoreLocationPreviewMapProps> = (
   hours,
   onSelectCoordinates,
 }) => {
+  const { t, trAttr } = useI18n();
   const safeLat = Number.isFinite(lat) ? lat : DEFAULT_STORE_COORDS.lat;
   const safeLng = Number.isFinite(lng) ? lng : DEFAULT_STORE_COORDS.lng;
 
@@ -84,7 +86,7 @@ export const StoreLocationPreviewMap: React.FC<StoreLocationPreviewMapProps> = (
     return (
       <div className="rounded-xl border border-dashed border-white/25 bg-black/40 backdrop-blur-md p-4 text-xs text-white/75 flex items-center justify-between gap-3">
         <span>
-          Vista previa del mapa disponible al configurar la clave de Google Maps Platform.
+          {t.map.previewHint}
         </span>
         <span className="font-mono text-[11px] text-[#F3D37A] shrink-0">
           {safeLat.toFixed(5)}, {safeLng.toFixed(5)}
@@ -118,7 +120,7 @@ export const StoreLocationPreviewMap: React.FC<StoreLocationPreviewMapProps> = (
           lng={safeLng}
           storeName={storeName}
           address={address}
-          hours={hours}
+          hours={trAttr(hours)}
         />
       </GoogleMap>
     </div>
@@ -127,6 +129,7 @@ export const StoreLocationPreviewMap: React.FC<StoreLocationPreviewMapProps> = (
 
 export const StoreLocationMap: React.FC = () => {
   const { settings, authSession, saveSettings } = useStore();
+  const { t, trAttr } = useI18n();
   const placesLib = useMapsLibrary('places');
   const [updatingLoc, setUpdatingLoc] = useState(false);
   const [locFeedback, setLocFeedback] = useState('');
@@ -158,18 +161,18 @@ export const StoreLocationMap: React.FC = () => {
       };
       await saveSettings(nextSettings);
       if (resolved.address) {
-        setLocFeedback('Ubicación y dirección de la tienda actualizadas con tu ubicación actual.');
+        setLocFeedback(t.map.locUpdatedFull);
       } else {
-        setLocFeedback(
-          'Coordenadas GPS actualizadas en el mapa. Verifica o ajusta la dirección escrita desde Administración.'
-        );
+        setLocFeedback(t.map.locUpdatedCoords);
       }
     } catch (err) {
-      setLocError(err instanceof Error ? err.message : 'No se pudo obtener tu ubicación actual.');
+      setLocError(err instanceof Error ? err.message : t.map.locError);
     } finally {
       setUpdatingLoc(false);
     }
   };
+
+  const localizedHours = trAttr(settings.store_hours);
 
   return (
     <section id="ubicacion" className="max-w-7xl mx-auto px-4 sm:px-6 py-14">
@@ -178,14 +181,13 @@ export const StoreLocationMap: React.FC = () => {
         <div className="lg:col-span-5 crystal-dark text-white rounded-2xl p-7 sm:p-9 flex flex-col justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
-              Sede Principal Yunzan
+              {t.map.eyebrow}
             </p>
             <h2 className="font-serif text-3xl font-semibold mt-2 text-balance text-white">
-              Visita Nuestro Showroom y Sede Mayorista
+              {t.map.title}
             </h2>
             <p className="mt-3 text-sm text-white/75 leading-relaxed">
-              Conoce nuestras piezas en persona, retira tus pedidos sin costo de envío o coordina
-              despachos al mayor directamente en nuestra sede física.
+              {t.map.desc}
             </p>
 
             <div className="mt-6 space-y-4 pt-6 border-t border-white/15 text-sm">
@@ -195,7 +197,7 @@ export const StoreLocationMap: React.FC = () => {
               </div>
               <div className="flex items-start gap-3">
                 <Clock className="w-4 h-4 text-[#F3D37A] mt-0.5 shrink-0" />
-                <span className="text-white/90">{settings.store_hours}</span>
+                <span className="text-white/90">{localizedHours}</span>
               </div>
               <div className="flex items-start gap-3">
                 <Navigation className="w-4 h-4 text-[#F3D37A] mt-0.5 shrink-0" />
@@ -214,7 +216,7 @@ export const StoreLocationMap: React.FC = () => {
                 rel="noopener noreferrer"
                 className="crystal-gold inline-flex items-center gap-2 px-5 py-3 rounded-lg text-sm font-semibold transition-all"
               >
-                <span>Cómo llegar en Google Maps</span>
+                <span>{t.map.directionsBtn}</span>
                 <ExternalLink className="w-4 h-4" />
               </a>
 
@@ -226,7 +228,7 @@ export const StoreLocationMap: React.FC = () => {
                   className="inline-flex items-center gap-2 px-4 py-3 rounded-lg border border-white/25 bg-white/10 text-xs font-semibold text-white hover:border-[#D4AF37] disabled:opacity-60 transition-colors cursor-pointer"
                 >
                   <LocateFixed className={`w-4 h-4 text-[#F3D37A] ${updatingLoc ? 'animate-pulse' : ''}`} />
-                  <span>{updatingLoc ? 'Ubicando...' : 'Usar mi ubicación actual'}</span>
+                  <span>{updatingLoc ? t.map.locatingBtn : t.map.useMyLocBtn}</span>
                 </button>
               )}
             </div>
@@ -253,14 +255,14 @@ export const StoreLocationMap: React.FC = () => {
                 lng={position.lng}
                 storeName={settings.store_name}
                 address={settings.store_address}
-                hours={settings.store_hours}
+                hours={localizedHours}
               />
             </GoogleMap>
           ) : (
             <div className="w-full h-full min-h-[380px] flex flex-col items-center justify-center p-8 text-center">
               <MapPin className="w-10 h-10 text-[#F3D37A] mb-3" />
               <p className="font-serif text-xl font-semibold text-white">
-                Sede {settings.store_name}
+                {t.map.headquartersPrefix} {settings.store_name}
               </p>
               <p className="text-sm text-white/75 max-w-md mt-2">{settings.store_address}</p>
               <a
@@ -269,7 +271,7 @@ export const StoreLocationMap: React.FC = () => {
                 rel="noopener noreferrer"
                 className="crystal-crimson mt-4 inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-white text-xs font-semibold"
               >
-                Abrir ubicación en Google Maps
+                {t.map.openInMapsBtn}
                 <ExternalLink className="w-3.5 h-3.5 text-[#F3D37A]" />
               </a>
             </div>

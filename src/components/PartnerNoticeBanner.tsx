@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Award, Building2, CheckCircle2, Globe2, ShieldCheck, X } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 
 const DISMISS_KEY = 'yunzan_zhujai_notice_dismissed_v1';
 
 export const PartnerNoticeBanner: React.FC = () => {
+  const { t } = useI18n();
   const [dismissed, setDismissed] = useState<boolean>(() => {
     try {
       return window.sessionStorage.getItem(DISMISS_KEY) === '1';
@@ -39,7 +41,7 @@ export const PartnerNoticeBanner: React.FC = () => {
     <>
       {!dismissed && (
         <aside
-          aria-label="Aviso de alianza comercial internacional"
+          aria-label={t.partnerBanner.ariaLabel}
           className="no-print relative bg-gradient-to-r from-[#1A090D]/90 via-[#0C0A0F]/92 to-[#1D1508]/90 backdrop-blur-xl border-b border-[#D4AF37]/35 text-white"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
@@ -49,15 +51,15 @@ export const PartnerNoticeBanner: React.FC = () => {
               </span>
               <p className="text-white/90 leading-snug">
                 <strong className="font-semibold text-[#F3D37A]">
-                  Respaldo Comercial Internacional
+                  {t.partnerBanner.badgeTitle}
                 </strong>
                 <span className="text-white/35 mx-1.5" aria-hidden="true">
                   ·
                 </span>
                 <span>
-                  Esta empresa y plataforma cuentan con el apoyo estratégico del socio comercial chino{' '}
-                  <strong className="text-white font-semibold">Zhu Jai</strong>, garantizando
-                  productos seleccionados de gran calidad al detal y mayor.
+                  {t.partnerBanner.bannerTextBefore}{' '}
+                  <strong className="text-white font-semibold">Zhu Jai</strong>
+                  {t.partnerBanner.bannerTextAfter}
                 </span>
               </p>
             </div>
@@ -68,12 +70,12 @@ export const PartnerNoticeBanner: React.FC = () => {
                 onClick={() => setModalOpen(true)}
                 className="px-3 py-1 rounded-lg border border-[#D4AF37]/50 bg-[#D4AF37]/12 hover:bg-[#D4AF37]/22 text-[11px] font-semibold text-[#F3D37A] hover:text-white transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
               >
-                Ver respaldo
+                {t.partnerBanner.viewSupport}
               </button>
               <button
                 type="button"
                 onClick={handleDismiss}
-                aria-label="Cerrar notificación de socio comercial"
+                aria-label={t.partnerBanner.dismissAria}
                 className="p-1 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D4AF37]"
               >
                 <X className="w-3.5 h-3.5" />
@@ -102,13 +104,13 @@ export const PartnerNoticeBanner: React.FC = () => {
                 </div>
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
-                    Alianza Estratégica Internacional
+                    {t.partnerBanner.modalEyebrow}
                   </p>
                   <h2
                     id="zhujai-partner-modal-title"
                     className="font-serif text-2xl sm:text-3xl font-semibold text-white mt-0.5 text-balance"
                   >
-                    Respaldo Comercial Zhu Jai
+                    {t.partnerBanner.modalTitle}
                   </h2>
                 </div>
               </div>
@@ -116,7 +118,7 @@ export const PartnerNoticeBanner: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                aria-label="Cerrar ventana"
+                aria-label={t.partnerBanner.modalCloseAria}
                 className="p-2 rounded-lg text-white/65 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -124,55 +126,53 @@ export const PartnerNoticeBanner: React.FC = () => {
             </div>
 
             <p className="text-sm text-white/85 leading-relaxed">
-              Nuestra empresa y plataforma digital operan con el apoyo institucional y logístico de
-              nuestro socio comercial en China, <strong className="text-[#F3D37A]">Zhu Jai</strong>{' '}
-              (Zhuhai, China), consolidando un canal directo de suministro internacional que asegura
-              autenticidad, acabado superior y disponibilidad continua para clientes y aliados
-              mayoristas.
+              {t.partnerBanner.modalBodyBefore}{' '}
+              <strong className="text-[#F3D37A]">Zhu Jai</strong>{' '}
+              {t.partnerBanner.modalBodyAfter}
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-4 border-t border-white/15">
               <div className="space-y-1.5">
                 <Award className="w-4 h-4 text-[#F3D37A]" />
                 <h3 className="font-serif text-base font-semibold text-white">
-                  Estándar Superior
+                  {t.partnerBanner.pillar1Title}
                 </h3>
                 <p className="text-xs text-white/70 leading-relaxed">
-                  Curaduría rigurosa en fibras, cabello natural, acabados y accesorios de alta gama.
+                  {t.partnerBanner.pillar1Desc}
                 </p>
               </div>
 
               <div className="space-y-1.5">
                 <ShieldCheck className="w-4 h-4 text-[#F3D37A]" />
                 <h3 className="font-serif text-base font-semibold text-white">
-                  Origen Directo
+                  {t.partnerBanner.pillar2Title}
                 </h3>
                 <p className="text-xs text-white/70 leading-relaxed">
-                  Abastecimiento certificado con inspección previa antes de cada despacho comercial.
+                  {t.partnerBanner.pillar2Desc}
                 </p>
               </div>
 
               <div className="space-y-1.5">
                 <CheckCircle2 className="w-4 h-4 text-[#F3D37A]" />
                 <h3 className="font-serif text-base font-semibold text-white">
-                  Respaldo al Mayor
+                  {t.partnerBanner.pillar3Title}
                 </h3>
                 <p className="text-xs text-white/70 leading-relaxed">
-                  Capacidad de reposición constante para pedidos corporativos, estilistas y tiendas.
+                  {t.partnerBanner.pillar3Desc}
                 </p>
               </div>
             </div>
 
             <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4">
               <p className="text-xs text-white/60">
-                Calidad internacional respaldada en cada pedido.
+                {t.partnerBanner.modalFooterNote}
               </p>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
                 className="crystal-gold px-5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Entendido
+                {t.common.understood}
               </button>
             </div>
           </div>

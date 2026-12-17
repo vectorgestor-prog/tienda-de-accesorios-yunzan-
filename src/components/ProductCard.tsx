@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useState } from 'react';
 import { Check, Eye, Heart, Plus, Sparkles } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { DisplayCurrency, Product } from '../types';
 import {
   formatMoney,
@@ -37,6 +38,8 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
     onAddToCart,
     onSelectProduct,
   }) => {
+    const { t, trProductName } = useI18n();
+    const displayName = trProductName(product);
     const primaryImage = sanitizeUrl(product.images[0] || '');
     const rawSecondary = sanitizeUrl(product.images[1] || '');
     const secondaryImage =
@@ -78,8 +81,8 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
       displayCurrency === 'VES_BCV'
         ? `${formatMoney(activePrice, currencySymbol)} USD`
         : displayCurrency === 'USDT_BINANCE'
-        ? `${formatVes(activePrice, binanceRate)} Binance`
-        : `${formatVes(activePrice, bcvRate)} BCV`;
+        ? `${formatVes(activePrice, binanceRate)} ${t.productCard.binanceSuffix}`
+        : `${formatVes(activePrice, bcvRate)} ${t.productCard.bcvSuffix}`;
 
     const handleQuickAdd = () => {
       if (isOutOfStock) return;
@@ -101,7 +104,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
             <>
               <img
                 src={primaryImage}
-                alt={product.name}
+                alt={displayName}
                 loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
@@ -115,7 +118,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               {hasSecondaryReveal && (
                 <img
                   src={secondaryImage}
-                  alt={`${product.name} vista alternativa`}
+                  alt={`${displayName} ${t.productCard.altView}`}
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
@@ -128,7 +131,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
             <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-br from-[#7F1D1D]/30 via-black/75 to-[#D4AF37]/15">
               <Sparkles className="w-7 h-7 text-[#F3D37A] mb-2" />
               <span className="font-serif text-sm text-white/85 line-clamp-2">
-                {product.name}
+                {displayName}
               </span>
             </div>
           )}
@@ -143,8 +146,8 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               }}
               aria-label={
                 isSaved
-                  ? `Quitar ${product.name} de guardados`
-                  : `Guardar ${product.name}`
+                  ? `${t.productCard.removeSavedPrefix} ${displayName}`
+                  : `${t.productCard.savePrefix} ${displayName}`
               }
               aria-pressed={isSaved}
               className={`absolute top-2.5 left-2.5 p-2 rounded-lg backdrop-blur-md border transition-colors cursor-pointer ${
@@ -164,7 +167,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               e.stopPropagation();
               onSelectProduct(product);
             }}
-            aria-label={`Ver detalles de ${product.name}`}
+            aria-label={`${t.productCard.viewDetailsPrefix} ${displayName}`}
             className="absolute top-2.5 right-2.5 p-2 rounded-lg bg-black/55 backdrop-blur-md border border-white/20 text-white opacity-90 md:opacity-0 md:group-hover:opacity-100 focus:opacity-100 transition-opacity hover:border-[#D4AF37]/60 hover:bg-black/80 cursor-pointer"
           >
             <Eye className="w-4 h-4" />
@@ -185,7 +188,9 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               {colorCount > 1 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="tabular-nums text-white/70">{colorCount} tonos</span>
+                  <span className="tabular-nums text-white/70">
+                    {colorCount} {t.productCard.tonesLabel}
+                  </span>
                 </>
               )}
               {discount > 0 && (
@@ -197,7 +202,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               {isLowStock && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="font-semibold text-[#F3D37A]">Últimas</span>
+                  <span className="font-semibold text-[#F3D37A]">{t.productCard.lastUnits}</span>
                 </>
               )}
             </div>
@@ -208,7 +213,7 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
                 compact ? 'text-base min-h-[2.6rem]' : 'text-lg min-h-[3.1rem]'
               }`}
             >
-              {product.name}
+              {displayName}
             </h3>
           </div>
 
@@ -247,12 +252,12 @@ export const ProductCard: React.FC<ProductCardProps> = memo(
               {justAdded ? (
                 <>
                   <Check className="w-3.5 h-3.5 text-black" />
-                  <span>Agregado</span>
+                  <span>{t.productCard.added}</span>
                 </>
               ) : (
                 <>
                   <Plus className="w-3.5 h-3.5 text-[#F3D37A]" />
-                  <span>{isOutOfStock ? 'Agotado' : 'Agregar'}</span>
+                  <span>{isOutOfStock ? t.productCard.outOfStock : t.productCard.add}</span>
                 </>
               )}
             </button>

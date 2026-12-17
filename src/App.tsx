@@ -11,6 +11,7 @@ import { PartnerNoticeBanner } from './components/PartnerNoticeBanner';
 import { ProductDetailModal } from './components/ProductDetailModal';
 import { RatesBar } from './components/RatesBar';
 import { WhatsAppFab } from './components/WhatsAppFab';
+import { I18nProvider, useI18n } from './context/I18nContext';
 import { StoreProvider, useStore } from './context/StoreContext';
 import { recordGlobalWebClick } from './lib/analyticsTracker';
 import { HomePage } from './pages/HomePage';
@@ -32,11 +33,12 @@ const LegalCompliancePage = lazy(() =>
 );
 
 function RouteLoadingFallback() {
+  const { t } = useI18n();
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-16 flex items-center justify-center">
       <div className="crystal-panel px-5 py-3 rounded-xl flex items-center gap-3 text-sm text-white/85 font-medium">
         <span className="w-4 h-4 rounded-full border-2 border-[#D4AF37] border-t-transparent animate-spin" />
-        <span>Cargando módulo...</span>
+        <span>{t.common.loadingModule}</span>
       </div>
     </div>
   );
@@ -78,8 +80,9 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      <StoreProvider>
-        <MapsProvider>
+      <I18nProvider>
+        <StoreProvider>
+          <MapsProvider>
           <HashRouter>
             <div className="min-h-screen flex flex-col yunzan-crystal-canvas text-white">
               {mapsQuotaExceeded && (
@@ -130,6 +133,7 @@ export default function App() {
           </HashRouter>
         </MapsProvider>
       </StoreProvider>
+      </I18nProvider>
     </ErrorBoundary>
   );
 }

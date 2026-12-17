@@ -19,7 +19,9 @@ import { FlashDeals } from '../components/FlashDeals';
 import { HeroBanner } from '../components/HeroBanner';
 import { ProductCard } from '../components/ProductCard';
 import { StoreLocationMap } from '../components/StoreLocationMap';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
+import { getProductSearchableTerms } from '../i18n/catalogTranslations';
 import { Product, SortMode } from '../types';
 import { normalizeSearchText } from '../utils/formatters';
 import {
@@ -52,6 +54,13 @@ export const HomePage: React.FC = () => {
     setSidebarOpen,
     toggleSavedProduct,
   } = useStore();
+  const {
+    t,
+    trCategory,
+    trReview,
+    trSocialLabel,
+    trSocialAction,
+  } = useI18n();
   const [selectedCategory, setSelectedCategory] = useState<string>(
     () => savedOptions.defaultCategory || 'all'
   );
@@ -121,12 +130,7 @@ export const HomePage: React.FC = () => {
     const index = new Map<string, string>();
     for (const p of activeProducts) {
       const catName = categoryMap.get(p.category_slug) || p.category_slug;
-      const colors = p.variants?.colors?.join(' ') || '';
-      const sizes = p.variants?.sizes?.join(' ') || '';
-      index.set(
-        p.id,
-        normalizeSearchText(`${p.name} ${p.description} ${catName} ${p.slug} ${colors} ${sizes}`)
-      );
+      index.set(p.id, normalizeSearchText(getProductSearchableTerms(p, catName)));
     }
     return index;
   }, [activeProducts, categoryMap]);
@@ -210,7 +214,7 @@ export const HomePage: React.FC = () => {
         sections.push({
           key: cat.id,
           slug: cat.slug,
-          title: cat.name,
+          title: trCategory(cat),
           icon: cat.icon,
           items,
         });
@@ -221,13 +225,13 @@ export const HomePage: React.FC = () => {
       sections.push({
         key: 'otros',
         slug: 'otros',
-        title: 'Otros Artículos',
+        title: t.home.otherItemsTitle,
         items: uncategorized,
       });
     }
 
     return sections;
-  }, [shouldGroupByCategory, activeCategories, filteredProducts]);
+  }, [shouldGroupByCategory, activeCategories, filteredProducts, trCategory, t.home.otherItemsTitle]);
 
   const activeSocials = useMemo(
     () =>
@@ -272,7 +276,7 @@ export const HomePage: React.FC = () => {
 
       {/* 2. Category Bar with Icons & Counts */}
       <section
-        aria-label="Categorías del catálogo"
+        aria-label={t.home.categoriesAria}
         data-analytics-action="category"
         className="bg-black/40 backdrop-blur-xl border-b border-white/15"
       >
@@ -290,7 +294,7 @@ export const HomePage: React.FC = () => {
             }`}
           >
             <LayoutGrid className="w-4 h-4 text-[#F3D37A]" />
-            <span>Todas las Piezas</span>
+            <span>{t.home.allPieces}</span>
             <span className="font-mono tabular-nums text-[11px] text-[#F3D37A]/85">
               ({activeProducts.length})
             </span>
@@ -315,7 +319,7 @@ export const HomePage: React.FC = () => {
                 <span className="text-[#F3D37A]">
                   {CATEGORY_ICON_MAP[cat.icon] || <Sparkles className="w-4 h-4" />}
                 </span>
-                <span>{cat.name}</span>
+                <span>{trCategory(cat)}</span>
                 <span
                   className={`font-mono tabular-nums text-[11px] ${
                     selectedCategory === cat.slug ? 'text-[#F3D37A]' : 'text-white/50'
@@ -337,16 +341,19 @@ export const HomePage: React.FC = () => {
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-6 border-b border-white/15">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
-              Curaduría Yunzan
+              {t.home.curationEyebrow}
             </p>
             <h2 className="font-serif text-3xl font-semibold text-white mt-1 text-balance">
               {selectedCategory === 'all'
-                ? 'Pelucas, Extensiones y Accesorios'
-                : categoryMap.get(selectedCategory) || 'Catálogo por Categoría'}
+                ? t.home.catalogDefaultTitle
+                : trCategory({
+                    slug: selectedCategory,
+                    name: categoryMap.get(selectedCategory) || t.home.catalogCategoryFallback,
+                  })}
             </h2>
             <p className="text-xs text-white/65 mt-1 tabular-nums">
               {filteredProducts.length}{' '}
-              {filteredProducts.length === 1 ? 'artículo disponible' : 'artículos disponibles'}
+              {filteredProducts.length === 1 ? t.home.articleSingular : t.home.articlePlural}
             </p>
           </div>
 
@@ -357,13 +364,15 @@ export const HomePage: React.FC = () => {
           >
             {(
               [
-                { id: 'todos', label: 'Todos' },
-                { id: 'mas-vendidos', label: 'Más vendidos' },
-                { id: 'nuevos', label: 'Nuevos' },
+                { id: 'todos', label: t.home.tabAll },
+                { id: 'mas-vendidos', label: t.home.tabBestSellers },
+                { id: 'nuevos', label: t.home.tabNew },
                 {
                   id: 'guardados',
                   label:
-                    savedSet.size > 0 ? `Guardados (${savedSet.size})` : 'Guardados',
+                    savedSet.size > 0
+                      ? `${t.home.tabSaved} (${savedSet.size})`
+                      : t.home.tabSaved,
                 },
               ] as const
             ).map((tab) => (
@@ -401,15 +410,15 @@ export const HomePage: React.FC = () => {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar por nombre, tono, tamaño o categoría..."
-                aria-label="Buscar en el catálogo"
+                placeholder={t.home.searchPlaceholder}
+                aria-label={t.home.searchAria}
                 className="crystal-input w-full pl-9 pr-9 py-2 text-sm rounded-lg"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  aria-label="Limpiar búsqueda"
+                  aria-label={t.home.clearSearchAria}
                   className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-white/60 hover:text-white cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -420,16 +429,16 @@ export const HomePage: React.FC = () => {
             <div className="md:col-span-4 flex items-center gap-2">
               <ArrowUpDown className="w-4 h-4 text-[#F3D37A] shrink-0" />
               <select
-                aria-label="Ordenar productos"
+                aria-label={t.home.sortAria}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as SortMode)}
                 className="crystal-input w-full py-2 px-3 text-xs font-medium rounded-lg"
               >
-                <option value="recientes">Ordenar: Más recientes</option>
-                <option value="relevancia">Destacados</option>
-                <option value="mas-vendidos">Más vendidos</option>
-                <option value="menor-precio">Precio: menor a mayor</option>
-                <option value="mayor-precio">Precio: mayor a menor</option>
+                <option value="recientes">{t.home.sortRecent}</option>
+                <option value="relevancia">{t.home.sortFeatured}</option>
+                <option value="mas-vendidos">{t.home.sortBestSellers}</option>
+                <option value="menor-precio">{t.home.sortPriceLow}</option>
+                <option value="mayor-precio">{t.home.sortPriceHigh}</option>
               </select>
             </div>
 
@@ -440,7 +449,7 @@ export const HomePage: React.FC = () => {
                 className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-white/20 bg-white/10 hover:bg-white/15 hover:border-[#D4AF37] text-xs font-semibold text-white transition-colors whitespace-nowrap cursor-pointer"
               >
                 <SlidersHorizontal className="w-3.5 h-3.5 text-[#F3D37A] shrink-0" />
-                <span>Opciones</span>
+                <span>{t.home.optionsButton}</span>
               </button>
             </div>
           </div>
@@ -448,13 +457,17 @@ export const HomePage: React.FC = () => {
           {hasActiveFilters && (
             <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
               <p className="text-white/75 tabular-nums">
-                Filtro activo:{' '}
+                {t.home.activeFilterLabel}{' '}
                 <strong className="text-white">{filteredProducts.length}</strong>{' '}
-                {filteredProducts.length === 1 ? 'resultado' : 'resultados'}
+                {filteredProducts.length === 1 ? t.home.resultSingular : t.home.resultPlural}
                 {selectedCategory !== 'all' && (
                   <span className="text-[#F3D37A]">
                     {' '}
-                    · {categoryMap.get(selectedCategory) || selectedCategory}
+                    ·{' '}
+                    {trCategory({
+                      slug: selectedCategory,
+                      name: categoryMap.get(selectedCategory) || selectedCategory,
+                    })}
                   </span>
                 )}
                 {collectionTab !== 'todos' && (
@@ -462,10 +475,10 @@ export const HomePage: React.FC = () => {
                     {' '}
                     ·{' '}
                     {collectionTab === 'mas-vendidos'
-                      ? 'Más vendidos'
+                      ? t.home.tabBestSellers
                       : collectionTab === 'nuevos'
-                      ? 'Nuevos'
-                      : 'Guardados'}
+                      ? t.home.tabNew
+                      : t.home.tabSaved}
                   </span>
                 )}
                 {searchQuery.trim() && (
@@ -479,7 +492,7 @@ export const HomePage: React.FC = () => {
                 className="inline-flex items-center gap-1 text-xs font-semibold text-[#F3D37A] hover:underline whitespace-nowrap cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
-                <span>Limpiar filtros</span>
+                <span>{t.home.clearFilters}</span>
               </button>
             </div>
           )}
@@ -491,20 +504,20 @@ export const HomePage: React.FC = () => {
             <Sparkles className="w-8 h-8 text-[#F3D37A] mx-auto" />
             <p className="font-serif text-2xl text-white">
               {collectionTab === 'guardados'
-                ? 'Aún no tienes piezas guardadas'
-                : 'No encontramos piezas con ese filtro'}
+                ? t.home.emptySavedTitle
+                : t.home.emptyFilterTitle}
             </p>
             <p className="text-sm text-white/70 max-w-md mx-auto">
               {collectionTab === 'guardados'
-                ? 'Toca el corazón en cualquier producto del catálogo para guardarlo aquí y compararlo después.'
-                : 'Prueba limpiando el buscador o seleccionando todas las categorías.'}
+                ? t.home.emptySavedDesc
+                : t.home.emptyFilterDesc}
             </p>
             <button
               type="button"
               onClick={clearAllFilters}
               className="crystal-crimson mt-2 px-5 py-2.5 rounded-lg text-white text-xs font-semibold cursor-pointer"
             >
-              Ver todo el catálogo
+              {t.home.viewAllCatalog}
             </button>
           </div>
         ) : shouldGroupByCategory ? (
@@ -537,7 +550,7 @@ export const HomePage: React.FC = () => {
                       }}
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#F3D37A] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                     >
-                      <span>Ver categoría</span>
+                      <span>{t.home.viewCategory}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -548,7 +561,10 @@ export const HomePage: React.FC = () => {
                     <ProductCard
                       key={product.id}
                       product={product}
-                      categoryName={categoryMap.get(product.category_slug) || product.category_slug}
+                      categoryName={trCategory({
+                        slug: product.category_slug,
+                        name: categoryMap.get(product.category_slug) || product.category_slug,
+                      })}
                       currencySymbol={settings.currency_symbol}
                       bcvRate={effectiveBcvRate}
                       binanceRate={effectiveBinanceRate}
@@ -570,7 +586,10 @@ export const HomePage: React.FC = () => {
               <ProductCard
                 key={product.id}
                 product={product}
-                categoryName={categoryMap.get(product.category_slug) || product.category_slug}
+                categoryName={trCategory({
+                  slug: product.category_slug,
+                  name: categoryMap.get(product.category_slug) || product.category_slug,
+                })}
                 currencySymbol={settings.currency_symbol}
                 bcvRate={effectiveBcvRate}
                 binanceRate={effectiveBinanceRate}
@@ -592,35 +611,38 @@ export const HomePage: React.FC = () => {
           <div className="max-w-7xl mx-auto px-4 sm:px-6">
             <div className="max-w-2xl">
               <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
-                Confianza Verificada
+                {t.home.reviewsEyebrow}
               </p>
               <h2 className="font-serif text-3xl font-semibold text-white mt-1">
-                Lo que opinan nuestros clientes y aliados
+                {t.home.reviewsTitle}
               </h2>
             </div>
 
             <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-              {reviews.map((rev) => (
-                <blockquote
-                  key={rev.id}
-                  className="crystal-card rounded-xl p-6 flex flex-col justify-between gap-4"
-                >
-                  <div>
-                    <div className="flex items-center gap-1 text-[#F3D37A]">
-                      {Array.from({ length: rev.rating }).map((_, idx) => (
-                        <Star key={idx} className="w-4 h-4 fill-[#F3D37A]" />
-                      ))}
+              {reviews.map((rawRev) => {
+                const rev = trReview(rawRev);
+                return (
+                  <blockquote
+                    key={rev.id}
+                    className="crystal-card rounded-xl p-6 flex flex-col justify-between gap-4"
+                  >
+                    <div>
+                      <div className="flex items-center gap-1 text-[#F3D37A]">
+                        {Array.from({ length: rev.rating }).map((_, idx) => (
+                          <Star key={idx} className="w-4 h-4 fill-[#F3D37A]" />
+                        ))}
+                      </div>
+                      <p className="mt-3 text-sm text-white/85 leading-relaxed">
+                        “{rev.comment}”
+                      </p>
                     </div>
-                    <p className="mt-3 text-sm text-white/85 leading-relaxed">
-                      “{rev.comment}”
-                    </p>
-                  </div>
-                  <footer className="text-xs text-white/60 pt-3 border-t border-white/12">
-                    <strong className="text-white font-semibold">{rev.author_name}</strong>
-                    {rev.city && <span> · {rev.city}</span>}
-                  </footer>
-                </blockquote>
-              ))}
+                    <footer className="text-xs text-white/60 pt-3 border-t border-white/12">
+                      <strong className="text-white font-semibold">{rev.author_name}</strong>
+                      {rev.city && <span> · {rev.city}</span>}
+                    </footer>
+                  </blockquote>
+                );
+              })}
             </div>
           </div>
         </section>
@@ -639,13 +661,13 @@ export const HomePage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
-                  Comunidad Oficial
+                  {t.home.socialEyebrow}
                 </p>
                 <h2 className="font-serif text-3xl font-semibold text-white mt-1">
-                  Únete y Síguenos en Redes Sociales
+                  {t.home.socialTitle}
                 </h2>
                 <p className="text-sm text-white/70 mt-1">
-                  Entérate primero de nuevas reposiciones, lanzamientos, promociones al mayor y asesoría en vivo.
+                  {t.home.socialDesc}
                 </p>
               </div>
             </div>
@@ -669,13 +691,13 @@ export const HomePage: React.FC = () => {
                       </div>
                       <div className="min-w-0">
                         <p className="font-serif text-base font-semibold text-white truncate">
-                          {soc.label}
+                          {trSocialLabel(soc.platform, soc.label)}
                         </p>
                         <p className="text-xs text-white/65 truncate mt-0.5">
-                          {soc.handle || meta.label}
+                          {soc.handle || trSocialLabel(soc.platform, meta.label)}
                         </p>
                         <p className="text-[11px] font-semibold text-[#F3D37A] mt-2 inline-flex items-center gap-1">
-                          <span>{meta.actionText}</span>
+                          <span>{trSocialAction(soc.platform, meta.actionText)}</span>
                         </p>
                       </div>
                     </div>

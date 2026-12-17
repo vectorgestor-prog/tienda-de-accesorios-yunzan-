@@ -15,26 +15,24 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_LEGAL_CERTIFICATES } from '../data/seedData';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import { LegalCertificateCategory, LegalCertificateConfig, LegalCertificateStatus } from '../types';
 import { sanitizeUrl } from '../utils/formatters';
 
-const CATEGORY_META: Record<
-  LegalCertificateCategory,
-  { label: string; icon: React.ReactNode }
-> = {
-  fiscal: { label: 'Fiscal y Tributario', icon: <Building2 className="w-4 h-4" /> },
-  comercial: { label: 'Comercio Electrónico', icon: <Scale className="w-4 h-4" /> },
-  origen: { label: 'Origen y Calidad Zhu Jai', icon: <Globe2 className="w-4 h-4" /> },
-  privacidad: { label: 'Privacidad y KYC (AML)', icon: <FileCheck2 className="w-4 h-4" /> },
-  seguridad: { label: 'Seguridad y Cifrado', icon: <Lock className="w-4 h-4" /> },
-  calidad: { label: 'Garantía e Higiene', icon: <Award className="w-4 h-4" /> },
+const CATEGORY_ICONS: Record<LegalCertificateCategory, React.ReactNode> = {
+  fiscal: <Building2 className="w-4 h-4" />,
+  comercial: <Scale className="w-4 h-4" />,
+  origen: <Globe2 className="w-4 h-4" />,
+  privacidad: <FileCheck2 className="w-4 h-4" />,
+  seguridad: <Lock className="w-4 h-4" />,
+  calidad: <Award className="w-4 h-4" />,
 };
 
-const STATUS_LABELS: Record<LegalCertificateStatus, { label: string; className: string }> = {
-  vigente: { label: 'Vigente', className: 'text-emerald-300' },
-  verificado: { label: 'Verificado', className: 'text-[#F3D37A]' },
-  en_tramite: { label: 'En actualización', className: 'text-white/75' },
+const STATUS_CLASSES: Record<LegalCertificateStatus, string> = {
+  vigente: 'text-emerald-300',
+  verificado: 'text-[#F3D37A]',
+  en_tramite: 'text-white/75',
 };
 
 function computeCertificateFingerprint(cert: LegalCertificateConfig, rif: string): string {
@@ -56,6 +54,7 @@ function computeCertificateFingerprint(cert: LegalCertificateConfig, rif: string
 
 export const LegalCompliancePage: React.FC = () => {
   const { settings } = useStore();
+  const { t, trCert, trCertCategory, trCertStatus } = useI18n();
   const [activeCategory, setActiveCategory] = useState<'all' | LegalCertificateCategory>('all');
   const [selectedCert, setSelectedCert] = useState<LegalCertificateConfig | null>(null);
 
@@ -76,6 +75,8 @@ export const LegalCompliancePage: React.FC = () => {
   const effectiveRif = settings.fiscal_rif || 'J-50482910-3';
   const effectiveRazonSocial = settings.fiscal_razon_social || settings.store_name;
 
+  const localizedSelectedCert = selectedCert ? trCert(selectedCert) : null;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-10 text-white">
       {/* Cabecera Ejecutiva de Blindaje Jurídico */}
@@ -84,14 +85,13 @@ export const LegalCompliancePage: React.FC = () => {
           <div className="space-y-2 max-w-3xl">
             <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A] flex items-center gap-2">
               <ShieldCheck className="w-4 h-4" />
-              <span>Centro de Cumplimiento Legal y Certificaciones</span>
+              <span>{t.legal.eyebrow}</span>
             </p>
             <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-white text-balance">
-              Certificados Oficiales y Blindaje Jurídico de la Plataforma
+              {t.legal.title}
             </h1>
             <p className="text-sm text-white/80 leading-relaxed">
-              Marco normativo, fiscal, contractual, de protección de datos KYC y garantía de
-              origen internacional aplicable a todas las operaciones realizadas en{' '}
+              {t.legal.subtitleBefore}{' '}
               <strong className="text-white">{effectiveRazonSocial}</strong>.
             </p>
           </div>
@@ -101,13 +101,13 @@ export const LegalCompliancePage: React.FC = () => {
               to="/cliente"
               className="px-4 py-2.5 rounded-lg border border-white/20 bg-white/10 text-xs font-semibold text-white hover:border-[#D4AF37] transition-colors whitespace-nowrap"
             >
-              Portal KYC y Facturas
+              {t.legal.portalLink}
             </Link>
             <Link
               to="/"
               className="crystal-gold px-4 py-2.5 rounded-lg text-xs font-semibold whitespace-nowrap"
             >
-              Volver al Catálogo
+              {t.common.backToCatalog}
             </Link>
           </div>
         </div>
@@ -115,35 +115,35 @@ export const LegalCompliancePage: React.FC = () => {
         {/* Resumen Jurídico Corporativo sin Píldoras */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 pt-5 border-t border-white/15 text-xs">
           <div>
-            <p className="text-white/55">Razón Social Titular</p>
+            <p className="text-white/55">{t.legal.companyNameLabel}</p>
             <p className="font-semibold text-white mt-0.5">{effectiveRazonSocial}</p>
           </div>
           <div>
-            <p className="text-white/55">Registro de Información Fiscal (RIF)</p>
+            <p className="text-white/55">{t.legal.rifLabel}</p>
             <p className="font-mono font-semibold text-[#F3D37A] mt-0.5">{effectiveRif}</p>
           </div>
           <div>
-            <p className="text-white/55">Domicilio Fiscal y Jurisdicción</p>
+            <p className="text-white/55">{t.legal.domicileLabel}</p>
             <p className="font-medium text-white mt-0.5">{settings.store_address}</p>
           </div>
           <div>
-            <p className="text-white/55">Respaldo de Origen Internacional</p>
+            <p className="text-white/55">{t.legal.originSupportLabel}</p>
             <p className="font-semibold text-white mt-0.5">
-              Socio Comercial Zhu Jai (Zhuhai, China)
+              {t.legal.originSupportValue}
             </p>
           </div>
         </div>
       </section>
 
       {/* Filtros de Certificados */}
-      <section aria-label="Certificados de la plataforma" className="space-y-6">
+      <section aria-label={t.legal.registryTitle} className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
-              Registro de Cumplimiento
+              {t.legal.registryEyebrow}
             </p>
             <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-white mt-1">
-              Certificados Emitidos y Protocolos Activos ({filteredCertificates.length})
+              {t.legal.registryTitle} ({filteredCertificates.length})
             </h2>
           </div>
 
@@ -157,9 +157,9 @@ export const LegalCompliancePage: React.FC = () => {
                   : 'text-white/75 hover:text-white'
               }`}
             >
-              Todos
+              {t.legal.allCategories}
             </button>
-            {(Object.keys(CATEGORY_META) as LegalCertificateCategory[]).map((cat) => (
+            {(Object.keys(CATEGORY_ICONS) as LegalCertificateCategory[]).map((cat) => (
               <button
                 key={cat}
                 type="button"
@@ -170,18 +170,19 @@ export const LegalCompliancePage: React.FC = () => {
                     : 'text-white/75 hover:text-white'
                 }`}
               >
-                {CATEGORY_META[cat].label}
+                {trCertCategory(cat)}
               </button>
             ))}
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {filteredCertificates.map((cert) => {
-            const catMeta = CATEGORY_META[cert.category] || CATEGORY_META.comercial;
-            const statusMeta = STATUS_LABELS[cert.status] || STATUS_LABELS.vigente;
+          {filteredCertificates.map((rawCert) => {
+            const cert = trCert(rawCert);
+            const catIcon = CATEGORY_ICONS[cert.category] || CATEGORY_ICONS.comercial;
+            const statusClass = STATUS_CLASSES[cert.status] || STATUS_CLASSES.vigente;
             const safeDocUrl = sanitizeUrl(cert.document_url || '');
-            const fingerprint = computeCertificateFingerprint(cert, effectiveRif);
+            const fingerprint = computeCertificateFingerprint(rawCert, effectiveRif);
 
             return (
               <article
@@ -191,11 +192,11 @@ export const LegalCompliancePage: React.FC = () => {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 text-[#F3D37A] font-medium">
-                      {catMeta.icon}
-                      <span>{catMeta.label}</span>
+                      {catIcon}
+                      <span>{trCertCategory(cert.category)}</span>
                     </span>
-                    <span className={`font-semibold tabular-nums ${statusMeta.className}`}>
-                      {statusMeta.label}
+                    <span className={`font-semibold tabular-nums ${statusClass}`}>
+                      {trCertStatus(cert.status)}
                     </span>
                   </div>
 
@@ -206,7 +207,7 @@ export const LegalCompliancePage: React.FC = () => {
                   <div className="text-xs text-white/60 space-y-0.5">
                     <p className="truncate">{cert.issuer}</p>
                     <p className="font-mono text-[11px] text-white/75">
-                      Folio: {cert.code} · Emisión: {cert.issued_at}
+                      {t.legal.folioPrefix} {cert.code} · {t.legal.issuedPrefix} {cert.issued_at}
                     </p>
                   </div>
 
@@ -225,16 +226,16 @@ export const LegalCompliancePage: React.FC = () => {
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-white/20 bg-white/[0.07] text-[11px] font-medium text-white hover:border-[#D4AF37]"
                       >
-                        <span>Respaldo</span>
+                        <span>{t.legal.backupBtn}</span>
                         <ExternalLink className="w-3 h-3 text-[#F3D37A]" />
                       </a>
                     )}
                     <button
                       type="button"
-                      onClick={() => setSelectedCert(cert)}
+                      onClick={() => setSelectedCert(rawCert)}
                       className="crystal-crimson px-3.5 py-1.5 rounded-lg text-[11px] font-semibold text-white cursor-pointer whitespace-nowrap"
                     >
-                      Ver Certificado
+                      {t.legal.viewCertBtn}
                     </button>
                   </div>
                 </div>
@@ -248,95 +249,68 @@ export const LegalCompliancePage: React.FC = () => {
       <section className="crystal-panel rounded-2xl p-6 sm:p-10 space-y-8">
         <div className="pb-4 border-b border-white/15">
           <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A]">
-            Cláusulas Contractuales Vinculantes
+            {t.legal.clausesEyebrow}
           </p>
           <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-white mt-1">
-            Marco Jurídico de Operación, Privacidad, Higiene y Jurisdicción
+            {t.legal.clausesTitle}
           </h2>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 text-sm">
           <article id="terminos" className="space-y-2.5">
             <h3 className="font-serif text-xl font-semibold text-white">
-              01. Términos y Condiciones de Contratación Electrónica
+              {t.legal.clause1Title}
             </h3>
             <p className="text-xs text-white/80 leading-relaxed">
-              Toda orden emitida a través del carrito genera un mensaje de datos vinculante con
-              código único <span className="font-mono text-[#F3D37A]">YZ</span> y factura digital
-              conforme a la <strong>Ley sobre Mensajes de Datos y Firmas Electrónicas</strong>. Los
-              precios publicados en dólares estadounidenses ({settings.currency_symbol}) se liquidan
-              a la tasa oficial vigente del Banco Central de Venezuela (BCV) o mediante métodos
-              habilitados (Binance USDT / divisas con IGTF del {settings.igtf_percent}% cuando
-              corresponda según ley).
+              {t.legal.clause1P1}
             </p>
             <p className="text-xs text-white/75 leading-relaxed">
-              La empresa se reserva el derecho de validar la acreditación efectiva de transferencias,
-              Pago Móvil, Zelle o Binance Pay antes de liberar el despacho, así como de anular
-              órdenes con referencias duplicadas, alteradas o sospecha fundada de fraude.
+              {t.legal.clause1P2}
             </p>
           </article>
 
           <article id="privacidad" className="space-y-2.5">
             <h3 className="font-serif text-xl font-semibold text-white">
-              02. Privacidad, Protección de Datos y Debida Diligencia KYC
+              {t.legal.clause2Title}
             </h3>
             <p className="text-xs text-white/80 leading-relaxed">
-              Los datos suministrados en el Portal CRM, facturación y verificación de identidad KYC
-              (cédula, RIF, pasaporte, fotografía de documento y selfie) son tratados bajo estricta
-              confidencialidad y principio de finalidad limitada: validar la titularidad del
-              comprador, emitir comprobantes fiscales SENIAT, habilitar cupos mayoristas y prevenir
-              suplantación de identidad o legitimación de capitales (AML/CFT).
+              {t.legal.clause2P1}
             </p>
             <p className="text-xs text-white/75 leading-relaxed">
-              Cada perfil KYC se aísla mediante reglas Zero-Trust vinculadas al identificador único
-              autenticado del usuario y queda inalterable tras su aprobación. No vendemos ni cedemos
-              bases de datos a terceros ajenos al despacho logístico.
+              {t.legal.clause2P2}
             </p>
           </article>
 
           <article id="garantia" className="space-y-2.5">
             <h3 className="font-serif text-xl font-semibold text-white">
-              03. Política de Higiene Capilar, Garantía y Devoluciones
+              {t.legal.clause3Title}
             </h3>
             <p className="text-xs text-white/80 leading-relaxed">
-              Por razones estrictas de salubridad e higiene personal, las{' '}
-              <strong>pelucas, mallas lace front, extensiones y accesorios de contacto capilar</strong>{' '}
-              no admiten cambios ni devoluciones si el empaque higiénico fue abierto, la malla
-              frontal fue recortada, peinada, teñida, lavada o sometida a calor o químicos.
+              {t.legal.clause3P1}
             </p>
             <p className="text-xs text-white/75 leading-relaxed">
-              La garantía cubre exclusivamente defectos comprobables de manufactura reportados dentro
-              de las <strong>48 horas hábiles siguientes a la entrega</strong>, adjuntando código de
-              pedido, factura digital y registro fotográfico o audiovisual de apertura sin alteración
-              del sello de seguridad.
+              {t.legal.clause3P2}
             </p>
           </article>
 
           <article id="jurisdiccion" className="space-y-2.5">
             <h3 className="font-serif text-xl font-semibold text-white">
-              04. Alianza Zhu Jai, Propiedad Intelectual y Jurisdicción
+              {t.legal.clause4Title}
             </h3>
             <p className="text-xs text-white/80 leading-relaxed">
-              La plataforma cuenta con respaldo comercial directo de su socio proveedor en China{' '}
-              <strong className="text-[#F3D37A]">Zhu Jai</strong>, asegurando control de origen en
-              materias primas y lotes mayoristas. Todo el software, interfaz, signos distintivos,
-              catálogo y material fotográfico pertenecen a {effectiveRazonSocial} y sus licenciantes,
-              prohibiéndose su copia o explotación no autorizada.
+              {t.legal.clause4P1Prefix}{' '}
+              <strong className="text-[#F3D37A]">Zhu Jai</strong> · {effectiveRazonSocial}{' '}
+              {t.legal.clause4P1Suffix}
             </p>
             <p className="text-xs text-white/75 leading-relaxed">
-              En encomiendas enviadas por agencias de transporte externas, la responsabilidad por
-              demoras, hurtos o siniestros en tránsito recae sobre la empresa transportista elegida
-              por el comprador, entregando guía rastreable de despacho. Para cualquier controversia,
-              las partes fijan como domicilio especial y exclusivo la ciudad de{' '}
-              <strong>Caracas, Distrito Capital, República Bolivariana de Venezuela</strong>, con
-              conciliación administrativa previa ante el comercio.
+              {t.legal.clause4P2}
             </p>
           </article>
         </div>
       </section>
 
       {/* Modal Imprimible de Certificado Electrónico */}
-      {selectedCert && (
+      {selectedCert && localizedSelectedCert && (
         <div
           role="dialog"
           aria-modal="true"
@@ -350,7 +324,7 @@ export const LegalCompliancePage: React.FC = () => {
           >
             <div className="no-print px-6 py-3.5 bg-[#0B090E] text-white border-b border-[#D4AF37]/35 flex items-center justify-between gap-4">
               <span className="text-xs uppercase tracking-widest font-semibold text-[#F3D37A]">
-                Certificado Electrónico Verificable
+                {t.legal.modalTopTitle}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -359,12 +333,12 @@ export const LegalCompliancePage: React.FC = () => {
                   className="crystal-gold inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
-                  <span>Imprimir / PDF</span>
+                  <span>{t.legal.printBtn}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelectedCert(null)}
-                  aria-label="Cerrar certificado"
+                  aria-label={t.legal.closeCertAria}
                   className="p-1.5 rounded hover:bg-white/15 text-white cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -391,7 +365,7 @@ export const LegalCompliancePage: React.FC = () => {
                     )}
                     <div>
                       <p className="text-[11px] uppercase tracking-widest text-[#9A7B36] font-bold">
-                        Acreditación Corporativa y Cumplimiento
+                        {t.legal.accreditationEyebrow}
                       </p>
                       <h2
                         id="yunzan-cert-modal-title"
@@ -404,13 +378,17 @@ export const LegalCompliancePage: React.FC = () => {
                   </div>
 
                   <div className="sm:text-right text-xs">
-                    <p className="font-mono font-bold text-[#B91C1C]">FOLIO: {selectedCert.code}</p>
-                    <p className="text-[#18181B]/70 mt-0.5">
-                      Emisión: <strong className="font-mono">{selectedCert.issued_at}</strong>
+                    <p className="font-mono font-bold text-[#B91C1C]">
+                      {t.legal.folioCaps} {localizedSelectedCert.code}
                     </p>
-                    {selectedCert.expires_at && (
+                    <p className="text-[#18181B]/70 mt-0.5">
+                      {t.legal.issuedPrefix}{' '}
+                      <strong className="font-mono">{localizedSelectedCert.issued_at}</strong>
+                    </p>
+                    {localizedSelectedCert.expires_at && (
                       <p className="text-[#18181B]/70">
-                        Vigencia: <strong className="font-mono">{selectedCert.expires_at}</strong>
+                        {t.legal.validityPrefix}{' '}
+                        <strong className="font-mono">{localizedSelectedCert.expires_at}</strong>
                       </p>
                     )}
                   </div>
@@ -418,23 +396,25 @@ export const LegalCompliancePage: React.FC = () => {
 
                 <div className="space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-wider text-[#9A7B36]">
-                    {CATEGORY_META[selectedCert.category]?.label || 'Cumplimiento Legal'}
+                    {trCertCategory(localizedSelectedCert.category)}
                   </p>
                   <h3 className="font-serif text-2xl sm:text-3xl font-bold text-[#18181B] leading-tight">
-                    {selectedCert.title}
+                    {localizedSelectedCert.title}
                   </h3>
                   <p className="text-sm text-[#18181B]/85 leading-relaxed">
-                    {selectedCert.summary}
+                    {localizedSelectedCert.summary}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-[#18181B]/15 text-xs">
                   <div>
-                    <p className="text-[#18181B]/60">Entidad / Marco Emisor</p>
-                    <p className="font-semibold text-[#18181B] mt-0.5">{selectedCert.issuer}</p>
+                    <p className="text-[#18181B]/60">{t.legal.issuerEntityLabel}</p>
+                    <p className="font-semibold text-[#18181B] mt-0.5">
+                      {localizedSelectedCert.issuer}
+                    </p>
                   </div>
                   <div>
-                    <p className="text-[#18181B]/60">Domicilio Declarado</p>
+                    <p className="text-[#18181B]/60">{t.legal.declaredAddressLabel}</p>
                     <p className="font-medium text-[#18181B] mt-0.5">{settings.store_address}</p>
                   </div>
                 </div>
@@ -443,11 +423,11 @@ export const LegalCompliancePage: React.FC = () => {
                   <div className="flex items-center gap-2 text-[#18181B]">
                     <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                     <span>
-                      Estado:{' '}
+                      {t.legal.statusLabel}{' '}
                       <strong>
-                        {STATUS_LABELS[selectedCert.status]?.label || 'Vigente'}
+                        {trCertStatus(localizedSelectedCert.status)}
                       </strong>{' '}
-                      · Código de integridad:{' '}
+                      · {t.legal.integrityCodeLabel}{' '}
                       <span className="font-mono font-semibold">
                         {computeCertificateFingerprint(selectedCert, effectiveRif)}
                       </span>

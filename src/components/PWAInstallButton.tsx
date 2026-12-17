@@ -11,6 +11,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import { InstallPlatform, usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -31,6 +32,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
   onAction,
 }) => {
   const { isInstallable, isInstalled, platform, install } = usePWAInstall();
+  const { t } = useI18n();
   const [showGuide, setShowGuide] = useState(false);
   const [selectedTab, setSelectedTab] = useState<InstallPlatform>(platform);
   const [justInstalled, setJustInstalled] = useState(false);
@@ -63,10 +65,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
 
   const buttonLabel =
     variant === 'navbar'
-      ? 'Descargar App'
+      ? t.pwa.btnNavbar
       : variant === 'mobile-menu'
-      ? 'Descargar App (Android / iPhone / Mac / PC)'
-      : 'Descargar como App (Celular / Mac / PC)';
+      ? t.pwa.btnMobile
+      : t.pwa.btnFooter;
 
   return (
     <>
@@ -92,19 +94,19 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] uppercase tracking-widest text-[#F3D37A] font-semibold">
-                    Aplicación Web Instalable (PWA)
+                    {t.pwa.eyebrow}
                   </p>
                   <h3
                     id="pwa-install-title"
                     className="font-serif text-2xl font-semibold text-white mt-0.5"
                   >
-                    Descargar en tu dispositivo
+                    {t.pwa.title}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowGuide(false)}
-                  aria-label="Cerrar guía de instalación"
+                  aria-label={t.pwa.closeAria}
                   className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -114,7 +116,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               {justInstalled && (
                 <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-950/60 border border-emerald-500/40 text-xs text-emerald-200">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>¡Aplicación instalada! Ya puedes abrirla desde tu pantalla de inicio.</span>
+                  <span>{t.pwa.installedMsg}</span>
                 </div>
               )}
 
@@ -122,10 +124,10 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <div className="p-3.5 rounded-xl bg-white/[0.08] border border-[#D4AF37]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="text-xs">
                     <p className="font-semibold text-white">
-                      Instalación directa disponible en tu {PLATFORM_LABELS[platform]}
+                      {t.pwa.directInstallPrefix} {PLATFORM_LABELS[platform]}
                     </p>
                     <p className="text-white/70 mt-0.5">
-                      Instala el ícono directo sin pasar por tiendas de aplicaciones.
+                      {t.pwa.directInstallSub}
                     </p>
                   </div>
                   <button
@@ -140,7 +142,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     className="crystal-crimson inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs font-semibold shrink-0 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5 text-[#F3D37A]" />
-                    <span>Instalar Ahora</span>
+                    <span>{t.pwa.installNow}</span>
                   </button>
                 </div>
               )}
@@ -178,85 +180,44 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               <div className="bg-black/45 border border-white/15 rounded-xl p-4 text-xs text-white/85 space-y-2 leading-relaxed">
                 {selectedTab === 'android' && (
                   <>
-                    <p className="font-semibold text-sm text-white">
-                      Cómo instalar en celular Android
-                    </p>
+                    <p className="font-semibold text-sm text-white">{t.pwa.androidTitle}</p>
                     <ol className="list-decimal pl-4 space-y-1">
-                      <li>
-                        Abre esta tienda desde <strong>Google Chrome</strong> o{' '}
-                        <strong>Samsung Internet</strong>.
-                      </li>
-                      <li>
-                        Toca el menú <strong>⋮</strong> (arriba a la derecha) o el aviso inferior de
-                        instalación.
-                      </li>
-                      <li>
-                        Selecciona <strong>&ldquo;Instalar aplicación&rdquo;</strong> o{' '}
-                        <strong>&ldquo;Agregar a la pantalla principal&rdquo;</strong> y confirma.
-                      </li>
+                      {t.pwa.androidSteps.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
                     </ol>
                   </>
                 )}
 
                 {selectedTab === 'ios' && (
                   <>
-                    <p className="font-semibold text-sm text-white">
-                      Cómo instalar en iPhone o iPad (iOS)
-                    </p>
+                    <p className="font-semibold text-sm text-white">{t.pwa.iosTitle}</p>
                     <ol className="list-decimal pl-4 space-y-1">
-                      <li>
-                        Abre esta tienda en el navegador <strong>Safari</strong>.
-                      </li>
-                      <li>
-                        Pulsa el botón <strong>Compartir</strong> (cuadro con flecha hacia arriba) en
-                        la barra de Safari.
-                      </li>
-                      <li>
-                        Desliza hacia abajo, elige <strong>&ldquo;Agregar a inicio&rdquo;</strong> y
-                        pulsa <strong>Agregar</strong>.
-                      </li>
+                      {t.pwa.iosSteps.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
                     </ol>
                   </>
                 )}
 
                 {selectedTab === 'mac' && (
                   <>
-                    <p className="font-semibold text-sm text-white">
-                      Cómo instalar en Mac (macOS)
-                    </p>
+                    <p className="font-semibold text-sm text-white">{t.pwa.macTitle}</p>
                     <ol className="list-decimal pl-4 space-y-1">
-                      <li>
-                        <strong>En Safari (macOS Sonoma o superior):</strong> ve al menú superior{' '}
-                        <strong>Archivo → Agregar al Dock...</strong> (o pulsa{' '}
-                        <strong>Compartir → Agregar al Dock</strong>).
-                      </li>
-                      <li>
-                        <strong>En Google Chrome o Edge:</strong> haz clic en el ícono de{' '}
-                        <strong>Instalar</strong> en el lado derecho de la barra de direcciones (o
-                        menú <strong>⋮ → Guardar y compartir → Instalar página como app</strong>).
-                      </li>
+                      {t.pwa.macSteps.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
                     </ol>
                   </>
                 )}
 
                 {selectedTab === 'pc' && (
                   <>
-                    <p className="font-semibold text-sm text-white">
-                      Cómo instalar en PC (Windows / Linux)
-                    </p>
+                    <p className="font-semibold text-sm text-white">{t.pwa.pcTitle}</p>
                     <ol className="list-decimal pl-4 space-y-1">
-                      <li>
-                        Abre esta tienda en <strong>Google Chrome</strong> o{' '}
-                        <strong>Microsoft Edge</strong>.
-                      </li>
-                      <li>
-                        Haz clic en el ícono de <strong>Instalar aplicación</strong> ubicado a la
-                        derecha de la barra de direcciones.
-                      </li>
-                      <li>
-                        También puedes ir al menú <strong>⋮ / ⋯ → Aplicaciones → Instalar este sitio
-                        como aplicación</strong> para crear el acceso directo en el Escritorio.
-                      </li>
+                      {t.pwa.pcSteps.map((step, i) => (
+                        <li key={i}>{step}</li>
+                      ))}
                     </ol>
                   </>
                 )}
@@ -271,7 +232,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                   }}
                   className="crystal-gold px-5 py-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
                 >
-                  Entendido
+                  {t.common.understood}
                 </button>
               </div>
             </div>
@@ -291,6 +252,7 @@ export const OfflineIndicator: React.FC = () => {
     toggleOfflineMode,
     syncPendingChanges,
   } = useStore();
+  const { t } = useI18n();
 
   const effectiveOffline = !isOnline || offlineModeEnabled;
   if (!effectiveOffline && pendingSyncCount === 0) return null;
@@ -307,11 +269,13 @@ export const OfflineIndicator: React.FC = () => {
       )}
       <span>
         {!isOnline
-          ? 'Sin conexión — Modo Offline activo'
+          ? t.pwa.offlineNoConn
           : offlineModeEnabled
-          ? 'Modo Offline manual activo'
-          : `${pendingSyncCount} cambio(s) listos para sincronizar`}
-        {effectiveOffline && pendingSyncCount > 0 ? ` (${pendingSyncCount} pendiente(s))` : ''}
+          ? t.pwa.offlineManual
+          : `${pendingSyncCount} ${t.pwa.offlinePendingChanges}`}
+        {effectiveOffline && pendingSyncCount > 0
+          ? ` (${pendingSyncCount} ${t.pwa.offlinePendingSuffix})`
+          : ''}
       </span>
 
       {offlineModeEnabled && isOnline && (
@@ -320,7 +284,7 @@ export const OfflineIndicator: React.FC = () => {
           onClick={() => void toggleOfflineMode(false)}
           className="crystal-gold px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer"
         >
-          Volver a línea
+          {t.pwa.backOnline}
         </button>
       )}
 
@@ -332,7 +296,7 @@ export const OfflineIndicator: React.FC = () => {
           className="crystal-gold inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold disabled:opacity-50 cursor-pointer"
         >
           <RefreshCw className={`w-3 h-3 ${isSyncing ? 'animate-spin' : ''}`} />
-          <span>{isSyncing ? 'Sincronizando...' : 'Sincronizar'}</span>
+          <span>{isSyncing ? t.pwa.syncing : t.pwa.sync}</span>
         </button>
       )}
     </div>

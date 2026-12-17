@@ -17,6 +17,7 @@ import {
   WifiOff,
   X,
 } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import {
   CatalogViewMode,
@@ -28,6 +29,7 @@ import {
 } from '../types';
 import { formatMoney, formatUsdt, formatVes, sanitizeUrl } from '../utils/formatters';
 import { sanitizeExternalSocialUrl, SocialPlatformIcon } from '../utils/socialLinks';
+import { LanguageSelector } from './LanguageSelector';
 
 function formatPriceByCurrency(
   product: Product,
@@ -71,6 +73,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
     toggleOfflineMode,
     syncPendingChanges,
   } = useStore();
+  const { t, trCategory, trProductName, trSocialLabel } = useI18n();
 
   const [draft, setDraft] = useState<UserSavedOptions>(savedOptions);
   const [savedFeedback, setSavedFeedback] = useState(false);
@@ -134,10 +137,10 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
       <div className="px-4 py-4 border-b border-white/15 bg-black/40 flex items-start justify-between gap-3 shrink-0">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-widest text-[#F3D37A]">
-            Preferencias de Tienda
+            {t.sidebar.eyebrow}
           </p>
           <h2 className="font-serif text-xl font-semibold text-white leading-tight mt-0.5">
-            Opciones Guardadas
+            {t.sidebar.title}
           </h2>
         </div>
 
@@ -145,8 +148,8 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
           <button
             type="button"
             onClick={() => saveUserOptions({ sidebarPinned: false })}
-            aria-label="Desfijar barra lateral"
-            title="Desfijar barra lateral"
+            aria-label={t.sidebar.unpinAria}
+            title={t.sidebar.unpinAria}
             className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <PinOff className="w-4 h-4" />
@@ -155,7 +158,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cerrar menú de opciones"
+            aria-label={t.sidebar.closeAria}
             className="p-2 rounded-lg text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -165,17 +168,25 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
 
       {/* Scrollable Options Content */}
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+        {/* 0. Idioma de la plataforma (exclusivo de este navegador) */}
+        <section className="space-y-2 pb-4 border-b border-white/12">
+          <label className="block text-xs font-semibold text-white/90">
+            {t.sidebar.languageTitle}
+          </label>
+          <LanguageSelector variant="full" />
+        </section>
+
         {/* 1. Moneda Principal */}
         <section className="space-y-2">
           <label className="block text-xs font-semibold text-white/90">
-            Moneda principal en catálogo
+            {t.sidebar.currencyTitle}
           </label>
           <div className="grid grid-cols-3 gap-1.5">
             {(
               [
-                { id: 'USD', label: '$ USD' },
-                { id: 'VES_BCV', label: 'Bs. BCV' },
-                { id: 'USDT_BINANCE', label: 'USDT' },
+                { id: 'USD', label: t.sidebar.currencyUsd },
+                { id: 'VES_BCV', label: t.sidebar.currencyBcv },
+                { id: 'USDT_BINANCE', label: t.sidebar.currencyUsdt },
               ] as { id: DisplayCurrency; label: string }[]
             ).map((opt) => {
               const active = draft.displayCurrency === opt.id;
@@ -203,7 +214,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
             htmlFor="sidebar-default-category"
             className="block text-xs font-semibold text-white/90"
           >
-            Categoría predeterminada
+            {t.sidebar.defaultCategoryLabel}
           </label>
           <select
             id="sidebar-default-category"
@@ -213,10 +224,10 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
             }
             className="crystal-input w-full px-3 py-2.5 text-xs font-medium rounded-lg"
           >
-            <option value="all">Todas las categorías</option>
+            <option value="all">{t.sidebar.allCategories}</option>
             {activeCategories.map((cat) => (
               <option key={cat.id} value={cat.slug}>
-                {cat.name}
+                {trCategory(cat)}
               </option>
             ))}
           </select>
@@ -225,13 +236,13 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
         {/* 3. Vista del Catálogo */}
         <section className="space-y-2">
           <span className="block text-xs font-semibold text-white/90">
-            Diseño del catálogo
+            {t.sidebar.catalogLayoutLabel}
           </span>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                { id: 'grouped', label: 'Por categoría', icon: Layers },
-                { id: 'grid', label: 'Cuadrícula', icon: LayoutGrid },
+                { id: 'grouped', label: t.sidebar.viewGrouped, icon: Layers },
+                { id: 'grid', label: t.sidebar.viewGrid, icon: LayoutGrid },
               ] as { id: CatalogViewMode; label: string; icon: React.ComponentType<{ className?: string }> }[]
             ).map(({ id, label, icon: Icon }) => {
               const active = draft.catalogView === id;
@@ -257,13 +268,13 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
         {/* 4. Densidad */}
         <section className="space-y-2">
           <span className="block text-xs font-semibold text-white/90">
-            Tamaño de tarjetas
+            {t.sidebar.cardSizeLabel}
           </span>
           <div className="grid grid-cols-2 gap-2">
             {(
               [
-                { id: 'comfortable', label: 'Cómoda' },
-                { id: 'compact', label: 'Compacta' },
+                { id: 'comfortable', label: t.sidebar.densityComfortable },
+                { id: 'compact', label: t.sidebar.densityCompact },
               ] as { id: GridDensity; label: string }[]
             ).map((opt) => {
               const active = draft.gridDensity === opt.id;
@@ -291,7 +302,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
             htmlFor="sidebar-default-sort"
             className="block text-xs font-semibold text-white/90"
           >
-            Orden automático de artículos
+            {t.sidebar.defaultSortLabel}
           </label>
           <select
             id="sidebar-default-sort"
@@ -301,11 +312,11 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
             }
             className="crystal-input w-full px-3 py-2.5 text-xs font-medium rounded-lg"
           >
-            <option value="recientes">Más recientes primero</option>
-            <option value="relevancia">Destacados</option>
-            <option value="mas-vendidos">Más vendidos</option>
-            <option value="menor-precio">Precio: menor a mayor</option>
-            <option value="mayor-precio">Precio: mayor a menor</option>
+            <option value="recientes">{t.sidebar.sortRecent}</option>
+            <option value="relevancia">{t.sidebar.sortFeatured}</option>
+            <option value="mas-vendidos">{t.sidebar.sortBestSellers}</option>
+            <option value="menor-precio">{t.sidebar.sortPriceLow}</option>
+            <option value="mayor-precio">{t.sidebar.sortPriceHigh}</option>
           </select>
         </section>
 
@@ -320,14 +331,14 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
           >
             <span className="inline-flex items-center gap-2">
               <Pin className="w-3.5 h-3.5 text-[#F3D37A]" />
-              <span>Fijar barra en escritorio</span>
+              <span>{t.sidebar.pinDesktop}</span>
             </span>
             <span
               className={`text-[11px] font-semibold ${
                 draft.sidebarPinned ? 'text-[#F3D37A]' : 'text-white/55'
               }`}
             >
-              {draft.sidebarPinned ? 'Fija' : 'Oculta'}
+              {draft.sidebarPinned ? t.sidebar.pinned : t.sidebar.unpinned}
             </span>
           </button>
         </section>
@@ -342,13 +353,13 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
                 <Wifi className="w-4 h-4 text-[#F3D37A] shrink-0" />
               )}
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-white">Modo Offline</p>
+                <p className="text-xs font-semibold text-white">{t.sidebar.offlineTitle}</p>
                 <p className="text-[11px] text-white/60">
                   {!isOnline
-                    ? 'Sin red, usando catálogo guardado'
+                    ? t.sidebar.offlineNoNetwork
                     : offlineModeEnabled
-                    ? 'Activado manualmente'
-                    : 'Catálogo en línea automático'}
+                    ? t.sidebar.offlineManual
+                    : t.sidebar.offlineAuto}
                 </p>
               </div>
             </div>
@@ -362,7 +373,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
                   : 'bg-white/10 text-white border border-white/20 hover:border-[#D4AF37]'
               }`}
             >
-              {offlineModeEnabled ? 'Desactivar' : 'Activar'}
+              {offlineModeEnabled ? t.sidebar.deactivate : t.sidebar.activate}
             </button>
           </div>
 
@@ -376,8 +387,8 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
               <RefreshCw className={`w-3.5 h-3.5 text-[#F3D37A] ${isSyncing ? 'animate-spin' : ''}`} />
               <span>
                 {isSyncing
-                  ? 'Sincronizando...'
-                  : `Sincronizar pendientes (${pendingSyncCount})`}
+                  ? t.sidebar.syncing
+                  : `${t.sidebar.syncPendingPrefix} (${pendingSyncCount})`}
               </span>
             </button>
           )}
@@ -392,7 +403,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
           return (
             <section className="pt-2 border-t border-white/12 space-y-2">
               <span className="block text-xs font-semibold text-white/90">
-                Únete y síguenos
+                {t.sidebar.followUsTitle}
               </span>
               <div className="space-y-1.5">
                 {activeSocials.map((soc) => {
@@ -411,7 +422,9 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
                           platform={soc.platform}
                           className="w-3.5 h-3.5 text-[#F3D37A] shrink-0"
                         />
-                        <span className="font-medium text-white truncate">{soc.label}</span>
+                        <span className="font-medium text-white truncate">
+                          {trSocialLabel(soc.platform, soc.label)}
+                        </span>
                         {soc.handle && (
                           <span className="text-[11px] text-white/55 truncate">
                             {soc.handle}
@@ -432,7 +445,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
           <div className="flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/90">
               <Heart className="w-3.5 h-3.5 text-[#F3D37A] fill-[#F3D37A]" />
-              <span>Artículos guardados</span>
+              <span>{t.sidebar.savedItemsTitle}</span>
             </span>
             <span className="text-xs font-mono tabular-nums text-white/60">
               {savedProducts.length}
@@ -441,12 +454,13 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
 
           {savedProducts.length === 0 ? (
             <p className="text-xs text-white/65 bg-white/[0.06] border border-white/12 rounded-lg p-3 leading-relaxed">
-              Toca el ícono de corazón en cualquier producto del catálogo para guardarlo aquí.
+              {t.sidebar.savedEmptyHint}
             </p>
           ) : (
             <ul className="space-y-2">
               {savedProducts.map((prod) => {
                 const thumb = sanitizeUrl(prod.images[0] || '');
+                const prodName = trProductName(prod);
                 return (
                   <li
                     key={prod.id}
@@ -463,7 +477,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
                       {thumb ? (
                         <img
                           src={thumb}
-                          alt={prod.name}
+                          alt={prodName}
                           referrerPolicy="no-referrer"
                           className="w-10 h-10 rounded-lg object-cover shrink-0 bg-black/40"
                         />
@@ -472,7 +486,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
                       )}
                       <div className="min-w-0">
                         <p className="text-xs font-medium text-white truncate">
-                          {prod.name}
+                          {prodName}
                         </p>
                         <p className="text-[11px] font-mono tabular-nums text-[#F3D37A] mt-0.5 truncate">
                           {formatPriceByCurrency(
@@ -491,8 +505,8 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
                         type="button"
                         disabled={prod.stock <= 0}
                         onClick={() => addToCart(prod, 1)}
-                        aria-label={`Agregar ${prod.name} al carrito`}
-                        title="Agregar al carrito"
+                        aria-label={`${t.sidebar.addToCartTitle}: ${prodName}`}
+                        title={t.sidebar.addToCartTitle}
                         className="crystal-crimson p-1.5 rounded-lg text-white disabled:opacity-40 cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -500,8 +514,8 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
                       <button
                         type="button"
                         onClick={() => toggleSavedProduct(prod.id)}
-                        aria-label={`Quitar ${prod.name} de guardados`}
-                        title="Quitar de guardados"
+                        aria-label={`${t.sidebar.removeSavedTitle}: ${prodName}`}
+                        title={t.sidebar.removeSavedTitle}
                         className="p-1.5 rounded-lg text-white/60 hover:text-[#FCA5A5] hover:bg-white/10 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -520,7 +534,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
         {savedFeedback && (
           <p className="flex items-center gap-1.5 text-xs font-medium text-emerald-200 bg-emerald-950/60 border border-emerald-500/40 rounded-lg px-3 py-2">
             <Check className="w-3.5 h-3.5 shrink-0" />
-            <span>Opciones guardadas correctamente.</span>
+            <span>{t.sidebar.savedToast}</span>
           </p>
         )}
 
@@ -529,7 +543,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
           className="crystal-crimson w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-white text-xs font-semibold transition-all cursor-pointer"
         >
           <Save className="w-3.5 h-3.5 text-[#F3D37A]" />
-          <span>{hasUnsavedChanges ? 'Guardar Opciones' : 'Opciones Guardadas'}</span>
+          <span>{hasUnsavedChanges ? t.sidebar.saveBtn : t.sidebar.savedBtn}</span>
         </button>
 
         <button
@@ -538,7 +552,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
           className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-white/20 bg-white/[0.06] text-xs font-medium text-white/80 hover:bg-white/12 transition-colors cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Restablecer predeterminados</span>
+          <span>{t.sidebar.resetBtn}</span>
         </button>
       </div>
     </form>
@@ -547,6 +561,7 @@ const SidebarBody: React.FC<SidebarBodyProps> = ({ isPinnedDesktop = false, onCl
 
 export const OptionsSidebar: React.FC = () => {
   const { sidebarOpen, setSidebarOpen, savedOptions } = useStore();
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!sidebarOpen) return;
@@ -562,7 +577,7 @@ export const OptionsSidebar: React.FC = () => {
       {/* Pinned Desktop Sidebar (lg+ only when pinned) */}
       {savedOptions.sidebarPinned && (
         <aside
-          aria-label="Barra lateral de opciones guardadas"
+          aria-label={t.sidebar.title}
           className="hidden lg:flex lg:flex-col lg:w-76 xl:w-80 lg:shrink-0 lg:sticky lg:top-16 lg:h-[calc(100dvh-4rem)] border-r border-white/15"
         >
           <SidebarBody isPinnedDesktop onClose={() => setSidebarOpen(false)} />
@@ -583,7 +598,7 @@ export const OptionsSidebar: React.FC = () => {
           <aside
             role="dialog"
             aria-modal="true"
-            aria-label="Menú de opciones guardadas"
+            aria-label={t.sidebar.title}
             className="relative z-10 w-80 max-w-[88vw] h-full border-r border-[#D4AF37]/30 shadow-2xl flex flex-col"
           >
             <SidebarBody onClose={() => setSidebarOpen(false)} />
@@ -596,6 +611,7 @@ export const OptionsSidebar: React.FC = () => {
 
 export const SidebarEdgeTab: React.FC = () => {
   const { sidebarOpen, setSidebarOpen, savedOptions } = useStore();
+  const { t } = useI18n();
 
   if (sidebarOpen || savedOptions.sidebarPinned) return null;
 
@@ -603,11 +619,11 @@ export const SidebarEdgeTab: React.FC = () => {
     <button
       type="button"
       onClick={() => setSidebarOpen(true)}
-      aria-label="Abrir menú lateral de opciones"
+      aria-label={t.sidebar.openEdgeAria}
       className="crystal-crimson hidden lg:inline-flex fixed left-0 top-1/2 -translate-y-1/2 z-30 items-center gap-2 px-3 py-2.5 rounded-r-xl border-l-0 text-white shadow-lg text-xs font-semibold transition-all cursor-pointer"
     >
       <SlidersHorizontal className="w-3.5 h-3.5 text-[#F3D37A] shrink-0" />
-      <span className="whitespace-nowrap">Opciones</span>
+      <span className="whitespace-nowrap">{t.sidebar.edgeTabLabel}</span>
     </button>
   );
 };

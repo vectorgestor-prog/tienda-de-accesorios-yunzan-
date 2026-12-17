@@ -12,6 +12,7 @@ import {
   Truck,
   X,
 } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import { CRMCustomer, Invoice, Order, PaymentMethodId } from '../types';
 import {
@@ -55,6 +56,7 @@ export const CartDrawer: React.FC = () => {
     crmCustomers,
     upsertMyCRMProfile,
   } = useStore();
+  const { t, trProductName, trAttr, trPaymentMode } = useI18n();
 
   const activePaymentMethods = settings.payment_methods.filter((m) => m.active);
   const [customerName, setCustomerName] = useState('');
@@ -189,26 +191,22 @@ export const CartDrawer: React.FC = () => {
       !customerPhone.trim() ||
       !customerAddress.trim()
     ) {
-      setErrorMsg('Completa tu nombre, Cédula/RIF, teléfono y dirección de entrega.');
+      setErrorMsg(t.cart.errMissingFields);
       return;
     }
 
     if (!selectedMethod) {
-      setErrorMsg(
-        'Aún no hay métodos de pago disponibles. El administrador debe agregarlos desde el Panel Admin.'
-      );
+      setErrorMsg(t.cart.errNoPaymentMethod);
       return;
     }
 
     if (!acceptedLegalTerms) {
-      setErrorMsg(
-        'Debes aceptar los Términos y Condiciones, Política de Garantía e Higiene y Privacidad antes de emitir tu pedido.'
-      );
+      setErrorMsg(t.cart.errLegalTerms);
       return;
     }
 
     if (turnstileActive && !turnstileToken) {
-      const msg = 'Por favor, completa la verificación de seguridad.';
+      const msg = t.cart.errTurnstileMissing;
       setTurnstileStatus(msg);
       setErrorMsg(msg);
       return;
@@ -217,7 +215,7 @@ export const CartDrawer: React.FC = () => {
     setSubmitting(true);
     try {
       if (turnstileActive) {
-        setTurnstileStatus('Verificando seguridad...');
+        setTurnstileStatus(t.cart.errTurnstileVerify);
         const verifyResult = await verifyTurnstileToken({
           verifyUrl: effectiveVerifyUrl,
           token: turnstileToken,
@@ -227,15 +225,15 @@ export const CartDrawer: React.FC = () => {
           const failMsg =
             verifyResult.error ||
             (verifyResult.connectionError
-              ? 'Error de conexión al verificar.'
-              : 'Verificación fallida. Intenta nuevamente.');
+              ? t.cart.errTurnstileConn
+              : t.cart.errTurnstileFailed);
           setTurnstileStatus(failMsg);
           setErrorMsg(failMsg);
           setTurnstileToken('');
           setTurnstileResetKey((prev) => prev + 1);
           return;
         }
-        setTurnstileStatus('Verificación exitosa. Procesando solicitud...');
+        setTurnstileStatus(t.cart.errTurnstileSuccess);
       }
 
       const legalStamp = `[T&C/Garantía aceptados ${new Date().toISOString().slice(0, 16)}Z]`;
@@ -286,7 +284,7 @@ export const CartDrawer: React.FC = () => {
       anchor.click();
       anchor.remove();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'No se pudo procesar el pedido.');
+      setErrorMsg(err instanceof Error ? err.message : t.cart.errOrderFailed);
     } finally {
       setSubmitting(false);
     }
@@ -306,7 +304,7 @@ export const CartDrawer: React.FC = () => {
       onClick={resetAndClose}
     >
       <aside
-        aria-label="Carrito de compras"
+        aria-label={t.cart.drawerAria}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md bg-[#0B090E]/90 backdrop-blur-2xl text-white h-[100dvh] flex flex-col shadow-2xl border-l border-[#D4AF37]/30 pb-[env(safe-area-inset-bottom)]"
       >
@@ -314,12 +312,12 @@ export const CartDrawer: React.FC = () => {
         <div className="px-5 py-4 border-b border-white/15 flex items-center justify-between bg-black/45">
           <div className="flex items-center gap-2">
             <ShoppingBag className="w-5 h-5 text-[#F3D37A]" />
-            <h2 className="font-serif text-xl font-semibold text-white">Tu Carrito</h2>
+            <h2 className="font-serif text-xl font-semibold text-white">{t.cart.title}</h2>
           </div>
           <button
             type="button"
             onClick={resetAndClose}
-            aria-label="Cerrar carrito"
+            aria-label={t.cart.closeAria}
             className="p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10 cursor-pointer"
           >
             <X className="w-5 h-5" />
@@ -333,19 +331,22 @@ export const CartDrawer: React.FC = () => {
               <Truck className="w-4 h-4 text-[#F3D37A] shrink-0" />
               {threshold === 0 ? (
                 <span className="font-medium">
-                  Promoción activa: <strong className="text-[#F3D37A]">envío gratis</strong> en todos tus pedidos.
+                  {t.cart.promoAllFreeBefore}{' '}
+                  <strong className="text-[#F3D37A]">{t.cart.promoFreeWord}</strong>{' '}
+                  {t.cart.promoAllFreeAfter}
                 </span>
               ) : remainingForFree === 0 && cart.length > 0 ? (
                 <span className="font-medium">
-                  ¡Felicidades! Has desbloqueado <strong className="text-[#F3D37A]">envío gratis</strong>.
+                  {t.cart.promoUnlockedBefore}{' '}
+                  <strong className="text-[#F3D37A]">{t.cart.promoFreeWord}</strong>.
                 </span>
               ) : (
                 <span>
-                  Te faltan{' '}
+                  {t.cart.promoMissingBefore}{' '}
                   <strong className="tabular-nums text-[#F3D37A]">
                     {formatMoney(remainingForFree, settings.currency_symbol)}
                   </strong>{' '}
-                  para envío gratis.
+                  {t.cart.promoMissingAfter}
                 </span>
               )}
             </div>
@@ -367,55 +368,57 @@ export const CartDrawer: React.FC = () => {
               <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
               <div>
                 <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold">
-                  Pedido y Factura Digital Emitida
+                  {t.cart.confirmedEyebrow}
                 </p>
                 <h3 className="font-serif text-2xl font-semibold text-white mt-1">
-                  Código {confirmed.order.order_code}
+                  {t.cart.confirmedCodePrefix} {confirmed.order.order_code}
                 </h3>
                 <p className="text-sm text-white/75 mt-2">
-                  Tu pedido y factura digital SENIAT han sido registrados en la plataforma.
+                  {t.cart.confirmedDesc}
                 </p>
               </div>
 
               <div className="bg-black/45 rounded-xl p-4 text-left text-xs space-y-1.5 border border-white/15">
                 <div className="flex justify-between">
-                  <span className="text-white/60">Factura Digital N°</span>
+                  <span className="text-white/60">{t.cart.invoiceNumberLabel}</span>
                   <span className="font-mono font-bold text-white">
                     {confirmed.invoice.invoice_number}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/60">Cliente / RIF</span>
+                  <span className="text-white/60">{t.cart.customerRifLabel}</span>
                   <span className="font-medium text-white">
                     {confirmed.order.customer_name} ({confirmed.invoice.customer_document})
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/60">Método de Pago</span>
+                  <span className="text-white/60">{t.cart.paymentMethodLabel}</span>
                   <span className="font-medium text-white">
                     {confirmed.invoice.payment_method_label}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/60">Código de Socio</span>
+                  <span className="text-white/60">{t.cart.partnerCodeLabel}</span>
                   <span className="font-mono font-semibold text-[#F3D37A]">
                     {confirmed.order.partner_code || settings.partner_code}
                   </span>
                 </div>
                 <div className="flex justify-between pt-1.5 border-t border-white/12">
-                  <span className="text-white/65">Total ({settings.currency_symbol})</span>
+                  <span className="text-white/65">
+                    {t.cart.totalLabel} ({settings.currency_symbol})
+                  </span>
                   <span className="font-mono font-bold tabular-nums text-white">
                     {formatMoney(confirmed.invoice.total_usd, settings.currency_symbol)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/65">Equivalente BCV</span>
+                  <span className="text-white/65">{t.cart.bcvEqLabel}</span>
                   <span className="font-mono font-semibold tabular-nums text-white">
                     {formatVes(confirmed.invoice.total_usd, confirmed.invoice.bcv_rate)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-white/65">Binance USDT (Bs.)</span>
+                  <span className="text-white/65">{t.cart.binanceUsdtLabel}</span>
                   <span className="font-mono tabular-nums text-[#F3D37A]">
                     {formatVes(confirmed.invoice.total_usd, confirmed.invoice.binance_rate)}
                   </span>
@@ -429,7 +432,7 @@ export const CartDrawer: React.FC = () => {
                   className="crystal-gold w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg text-sm font-semibold transition-all cursor-pointer"
                 >
                   <FileText className="w-4 h-4" />
-                  <span>Ver / Imprimir Factura Digital</span>
+                  <span>{t.cart.printInvoiceBtn}</span>
                 </button>
 
                 <a
@@ -438,7 +441,7 @@ export const CartDrawer: React.FC = () => {
                   rel="noopener noreferrer"
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-lg bg-emerald-700/90 border border-emerald-400/35 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors"
                 >
-                  <span>Enviar Pedido por WhatsApp</span>
+                  <span>{t.cart.sendWhatsappBtn}</span>
                   <ExternalLink className="w-4 h-4" />
                 </a>
 
@@ -447,16 +450,16 @@ export const CartDrawer: React.FC = () => {
                   onClick={resetAndClose}
                   className="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-lg border border-white/20 bg-white/[0.08] text-xs font-medium text-white hover:border-[#D4AF37] transition-colors"
                 >
-                  Seguir mi pedido ({confirmed.order.order_code})
+                  {t.cart.trackMyOrderBtn} ({confirmed.order.order_code})
                 </Link>
               </div>
             </div>
           ) : cart.length === 0 ? (
             <div className="py-16 text-center space-y-3">
               <ShoppingBag className="w-10 h-10 text-[#F3D37A]/50 mx-auto" />
-              <p className="font-serif text-xl text-white">Tu carrito está vacío</p>
+              <p className="font-serif text-xl text-white">{t.cart.emptyTitle}</p>
               <p className="text-sm text-white/65">
-                Explora nuestra colección de pelucas lace front, extensiones y accesorios para el cabello.
+                {t.cart.emptyDesc}
               </p>
             </div>
           ) : (
@@ -466,6 +469,7 @@ export const CartDrawer: React.FC = () => {
                 {cart.map((item) => {
                   const unitPrice = item.product.sale_price ?? item.product.price;
                   const img = sanitizeUrl(item.product.images[0] || '');
+                  const itemName = trProductName(item.product);
                   return (
                     <div
                       key={`${item.product.id}-${item.selectedColor}-${item.selectedSize}`}
@@ -474,7 +478,7 @@ export const CartDrawer: React.FC = () => {
                       {img && (
                         <img
                           src={img}
-                          alt={item.product.name}
+                          alt={itemName}
                           referrerPolicy="no-referrer"
                           className="w-20 h-20 rounded-lg object-cover shrink-0 bg-black/40"
                         />
@@ -483,11 +487,14 @@ export const CartDrawer: React.FC = () => {
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="text-sm font-medium text-white truncate">
-                              {item.product.name}
+                              {itemName}
                             </p>
                             {(item.selectedColor || item.selectedSize) && (
                               <p className="text-xs text-white/60 mt-0.5">
-                                {[item.selectedColor, item.selectedSize].filter(Boolean).join(' · ')}
+                                {[item.selectedColor, item.selectedSize]
+                                  .filter(Boolean)
+                                  .map((attr) => trAttr(attr as string))
+                                  .join(' · ')}
                               </p>
                             )}
                           </div>
@@ -500,7 +507,7 @@ export const CartDrawer: React.FC = () => {
                                 item.selectedSize
                               )
                             }
-                            aria-label="Eliminar producto"
+                            aria-label={t.cart.removeItemAria}
                             className="p-1 text-white/50 hover:text-[#FCA5A5] cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -519,7 +526,7 @@ export const CartDrawer: React.FC = () => {
                                   -1
                                 )
                               }
-                              aria-label="Restar unidad"
+                              aria-label={t.cart.decreaseUnitAria}
                               className="p-1.5 text-white hover:bg-white/10 cursor-pointer"
                             >
                               <Minus className="w-3 h-3" />
@@ -537,7 +544,7 @@ export const CartDrawer: React.FC = () => {
                                   1
                                 )
                               }
-                              aria-label="Sumar unidad"
+                              aria-label={t.cart.increaseUnitAria}
                               className="p-1.5 text-white hover:bg-white/10 cursor-pointer"
                             >
                               <Plus className="w-3 h-3" />
@@ -557,7 +564,7 @@ export const CartDrawer: React.FC = () => {
               {/* Simple Checkout Form + Payment Methods */}
               <form id="checkout-form" onSubmit={handleSubmitOrder} className="space-y-3 pt-2">
                 <h3 className="font-serif text-lg font-semibold text-white">
-                  Datos para Factura Digital y Entrega
+                  {t.cart.formTitle}
                 </h3>
 
                 {errorMsg && (
@@ -569,27 +576,27 @@ export const CartDrawer: React.FC = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <label className="block text-xs font-medium text-white/75 mb-1">
-                      Nombre / Razón Social *
+                      {t.cart.nameLabel}
                     </label>
                     <input
                       type="text"
                       required
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Ej. María Fernández"
+                      placeholder={t.cart.namePlaceholder}
                       className="crystal-input w-full px-3 py-2 text-sm rounded-lg"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-white/75 mb-1">
-                      Cédula / RIF *
+                      {t.cart.docLabel}
                     </label>
                     <input
                       type="text"
                       required
                       value={customerDocument}
                       onChange={(e) => setCustomerDocument(e.target.value)}
-                      placeholder="Ej. V-19482310"
+                      placeholder={t.cart.docPlaceholder}
                       className="crystal-input w-full px-3 py-2 text-sm font-mono rounded-lg"
                     />
                   </div>
@@ -597,28 +604,28 @@ export const CartDrawer: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-medium text-white/75 mb-1">
-                    Teléfono / WhatsApp *
+                    {t.cart.phoneLabel}
                   </label>
                   <input
                     type="tel"
                     required
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
-                    placeholder="Ej. 0424-5088648"
+                    placeholder={t.cart.phonePlaceholder}
                     className="crystal-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-white/75 mb-1">
-                    Dirección fiscal / entrega *
+                    {t.cart.addressLabel}
                   </label>
                   <input
                     type="text"
                     required
                     value={customerAddress}
                     onChange={(e) => setCustomerAddress(e.target.value)}
-                    placeholder="Ciudad, urbanización, calle y referencia"
+                    placeholder={t.cart.addressPlaceholder}
                     className="crystal-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -627,35 +634,30 @@ export const CartDrawer: React.FC = () => {
                 <div className="pt-2 space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
                     <CreditCard className="w-4 h-4 text-[#F3D37A]" />
-                    <span>Método de Pago *</span>
+                    <span>{t.cart.paymentMethodRequired}</span>
                   </div>
                   {activePaymentMethods.length === 0 ? (
                     <div className="p-3 rounded-xl border border-[#D4AF37]/40 bg-[#7F1D1D]/25 text-xs text-white/90 space-y-1">
                       <p className="font-semibold text-[#F3D37A]">
-                        No hay métodos de pago activos en este momento.
+                        {t.cart.noPaymentMethodsTitle}
                       </p>
                       <p>
-                        El administrador debe agregar al menos un método de pago desde el{' '}
+                        {t.cart.noPaymentMethodsBodyBefore}{' '}
                         <Link
                           to="/admin"
                           onClick={resetAndClose}
                           className="underline font-semibold text-[#F3D37A]"
                         >
-                          Panel Admin
+                          {t.cart.noPaymentMethodsAdminLink}
                         </Link>{' '}
-                        para habilitar el pago.
+                        {t.cart.noPaymentMethodsBodyAfter}
                       </p>
                     </div>
                   ) : (
                     <div className="space-y-1.5">
                       {activePaymentMethods.map((method) => {
                         const active = method.id === paymentMethod;
-                        const modeLabel =
-                          method.currency_mode === 'USDT_BINANCE'
-                            ? 'Binance USDT'
-                            : method.currency_mode === 'USD'
-                            ? 'Divisas USD'
-                            : 'Bs. BCV';
+                        const modeLabel = trPaymentMode(method.currency_mode);
                         return (
                           <label
                             key={method.id}
@@ -701,26 +703,26 @@ export const CartDrawer: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-medium text-white/75 mb-1">
-                    N° de Referencia / Comprobante (opcional si pagas al recibir)
+                    {t.cart.referenceLabel}
                   </label>
                   <input
                     type="text"
                     value={paymentReference}
                     onChange={(e) => setPaymentReference(e.target.value)}
-                    placeholder="Ej. últimos 6 dígitos o ID Binance"
+                    placeholder={t.cart.referencePlaceholder}
                     className="crystal-input w-full px-3 py-2 text-sm font-mono rounded-lg"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-white/75 mb-1">
-                    Notas del pedido (opcional)
+                    {t.cart.notesLabel}
                   </label>
                   <textarea
                     rows={2}
                     value={customerNotes}
                     onChange={(e) => setCustomerNotes(e.target.value)}
-                    placeholder="Horario preferido, empaque de regalo, etc."
+                    placeholder={t.cart.notesPlaceholder}
                     className="crystal-input w-full px-3 py-2 text-sm rounded-lg"
                   />
                 </div>
@@ -733,7 +735,7 @@ export const CartDrawer: React.FC = () => {
                       onChange={(e) => setSaveProfileOnCheckout(e.target.checked)}
                       className="mt-0.5 accent-[#D4AF37]"
                     />
-                    <span>Guardar estos datos de contacto y entrega en Mi Cuenta Yunzan</span>
+                    <span>{t.cart.saveProfileLabel}</span>
                   </label>
                 )}
 
@@ -748,29 +750,29 @@ export const CartDrawer: React.FC = () => {
                     className="mt-0.5 accent-[#DC2626] shrink-0"
                   />
                   <span className="leading-relaxed">
-                    Acepto los{' '}
+                    {t.cart.acceptTermsBefore}{' '}
                     <Link
                       to="/legal#terminos"
                       onClick={resetAndClose}
                       className="text-[#F3D37A] underline font-semibold"
                     >
-                      Términos y Condiciones
+                      {t.cart.termsLink}
                     </Link>
-                    , la{' '}
+                    {t.cart.acceptTermsMiddle1}{' '}
                     <Link
                       to="/legal#garantia"
                       onClick={resetAndClose}
                       className="text-[#F3D37A] underline font-semibold"
                     >
-                      Política de Garantía e Higiene Capilar
+                      {t.cart.warrantyLink}
                     </Link>{' '}
-                    y la{' '}
+                    {t.cart.acceptTermsMiddle2}{' '}
                     <Link
                       to="/legal#privacidad"
                       onClick={resetAndClose}
                       className="text-[#F3D37A] underline font-semibold"
                     >
-                      Política de Privacidad
+                      {t.cart.privacyLink}
                     </Link>
                     .
                   </span>
@@ -779,7 +781,7 @@ export const CartDrawer: React.FC = () => {
                 {turnstileActive && (
                   <div className="p-3 rounded-xl border border-white/15 bg-black/45 space-y-2">
                     <p className="text-xs font-semibold text-white">
-                      Verificación de seguridad (Cloudflare Turnstile)
+                      {t.cart.turnstileTitle}
                     </p>
                     <TurnstileWidget
                       siteKey={effectiveSiteKey}
@@ -792,11 +794,11 @@ export const CartDrawer: React.FC = () => {
                       }}
                       onExpire={() => {
                         setTurnstileToken('');
-                        setTurnstileStatus('La verificación expiró. Por favor, confirma nuevamente.');
+                        setTurnstileStatus(t.cart.turnstileExpired);
                       }}
                       onError={() => {
                         setTurnstileToken('');
-                        setTurnstileStatus('No se pudo validar Turnstile. Intenta nuevamente.');
+                        setTurnstileStatus(t.cart.turnstileError);
                       }}
                     />
                     {turnstileStatus && (
@@ -822,42 +824,46 @@ export const CartDrawer: React.FC = () => {
             <div className="space-y-1 text-xs">
               {crmDiscountSavedUsd > 0 && (
                 <div className="flex justify-between text-emerald-300 font-medium">
-                  <span>Beneficio CRM Verificado (-{crmDiscountPct}%)</span>
+                  <span>{t.cart.crmBenefitLabel} (-{crmDiscountPct}%)</span>
                   <span className="font-mono tabular-nums">
                     -{formatMoney(crmDiscountSavedUsd, settings.currency_symbol)}
                   </span>
                 </div>
               )}
               <div className="flex justify-between text-white/70">
-                <span>Base Imponible + IVA ({settings.iva_percent}%)</span>
+                <span>{t.cart.taxablePlusIva} ({settings.iva_percent}%)</span>
                 <span className="font-mono tabular-nums">
                   {formatMoney(subtotal, settings.currency_symbol)}
                 </span>
               </div>
               <div className="flex justify-between text-white/70">
-                <span>Envío</span>
+                <span>{t.cart.shippingLabel}</span>
                 <span className="font-mono tabular-nums">
                   {shippingCost === 0
-                    ? 'Gratis'
+                    ? t.cart.freeLabel
                     : formatMoney(shippingCost, settings.currency_symbol)}
                 </span>
               </div>
               {fiscal.igtfAmountUsd > 0 && (
                 <div className="flex justify-between text-[#F3D37A] font-medium">
-                  <span>IGTF ({settings.igtf_percent}% divisas)</span>
+                  <span>
+                    {t.cart.igtfLabel} ({settings.igtf_percent}% {t.cart.currenciesWord})
+                  </span>
                   <span className="font-mono tabular-nums">
                     {formatMoney(fiscal.igtfAmountUsd, settings.currency_symbol)}
                   </span>
                 </div>
               )}
               <div className="flex justify-between font-semibold text-base text-white pt-1.5 border-t border-white/12">
-                <span>Total</span>
+                <span>{t.cart.totalUsdLabel}</span>
                 <span className="font-mono tabular-nums">
                   {formatMoney(fiscal.totalUsd, settings.currency_symbol)}
                 </span>
               </div>
               <div className="flex justify-between text-white/85">
-                <span>Equivalente BCV ({activeBcvRate.toFixed(2)} Bs/$)</span>
+                <span>
+                  {t.cart.bcvLinePrefix} ({activeBcvRate.toFixed(2)} Bs/$)
+                </span>
                 <span className="font-mono font-semibold tabular-nums">
                   {formatVes(fiscal.totalUsd, activeBcvRate)}
                 </span>
@@ -878,11 +884,11 @@ export const CartDrawer: React.FC = () => {
             >
               {submitting
                 ? turnstileActive
-                  ? 'Verificando y Emitiendo Pedido...'
-                  : 'Emitiendo Factura y Pedido...'
+                  ? t.cart.submittingTurnstile
+                  : t.cart.submittingOrder
                 : turnstileActive
-                ? 'Verificar, Facturar y Enviar por WhatsApp'
-                : 'Confirmar, Facturar y Enviar por WhatsApp'}
+                ? t.cart.submitWithTurnstile
+                : t.cart.submitDirect}
             </button>
           </div>
         )}

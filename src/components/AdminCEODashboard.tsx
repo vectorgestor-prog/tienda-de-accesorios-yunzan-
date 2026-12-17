@@ -12,6 +12,7 @@ import {
   Sparkles,
   TrendingUp,
 } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import {
   getCaracasDateAndHour,
@@ -41,24 +42,14 @@ interface ProductPerformanceRow {
   popularityScore: number;
 }
 
-const ACTION_META: Record<
-  AnalyticsActionKey,
-  { label: string; color: string; bgClass: string }
-> = {
-  product: { label: 'Productos', color: '#F3D37A', bgClass: 'bg-[#F3D37A]' },
-  cart: { label: 'Carrito y Compra', color: '#EF4444', bgClass: 'bg-[#EF4444]' },
-  category: { label: 'Categorías', color: '#F59E0B', bgClass: 'bg-[#F59E0B]' },
-  search: { label: 'Buscador y Filtros', color: '#E5E7EB', bgClass: 'bg-white/85' },
-  social: { label: 'Redes y WhatsApp', color: '#34D399', bgClass: 'bg-emerald-400' },
-  navigation: { label: 'Navegación y Hero', color: '#FB7185', bgClass: 'bg-rose-400' },
-  other: { label: 'Clics Generales Web', color: '#9CA3AF', bgClass: 'bg-white/45' },
-};
-
-const ROUTE_LABELS: Record<AnalyticsRouteKey, string> = {
-  home: 'Catálogo Principal (/)',
-  cliente: 'Portal Cliente (/cliente)',
-  seguir: 'Rastrear Pedido (/seguir)',
-  other: 'Otras Secciones',
+const ACTION_COLORS: Record<AnalyticsActionKey, { color: string; bgClass: string }> = {
+  product: { color: '#F3D37A', bgClass: 'bg-[#F3D37A]' },
+  cart: { color: '#EF4444', bgClass: 'bg-[#EF4444]' },
+  category: { color: '#F59E0B', bgClass: 'bg-[#F59E0B]' },
+  search: { color: '#E5E7EB', bgClass: 'bg-white/85' },
+  social: { color: '#34D399', bgClass: 'bg-emerald-400' },
+  navigation: { color: '#FB7185', bgClass: 'bg-rose-400' },
+  other: { color: '#9CA3AF', bgClass: 'bg-white/45' },
 };
 
 function getLastNDaysCaracas(days: number): string[] {
@@ -87,6 +78,7 @@ export const AdminCEODashboard: React.FC = () => {
     flushPendingAnalytics,
     refreshData,
   } = useStore();
+  const { t, dateLocale, trProductName, trCategory } = useI18n();
 
   const [timeRange, setTimeRange] = useState<TimeRange>('30d');
   const [rankingMode, setRankingMode] = useState<RankingMode>('combined');
@@ -94,6 +86,31 @@ export const AdminCEODashboard: React.FC = () => {
   const [syncing, setSyncing] = useState(false);
   const [hoveredTrendIdx, setHoveredTrendIdx] = useState<number | null>(null);
   const [hoveredAction, setHoveredAction] = useState<AnalyticsActionKey | null>(null);
+
+  const actionMeta = useMemo<
+    Record<AnalyticsActionKey, { label: string; color: string; bgClass: string }>
+  >(
+    () => ({
+      product: { label: t.ceo.actionProduct, ...ACTION_COLORS.product },
+      cart: { label: t.ceo.actionCart, ...ACTION_COLORS.cart },
+      category: { label: t.ceo.actionCategory, ...ACTION_COLORS.category },
+      search: { label: t.ceo.actionSearch, ...ACTION_COLORS.search },
+      social: { label: t.ceo.actionSocial, ...ACTION_COLORS.social },
+      navigation: { label: t.ceo.actionNavigation, ...ACTION_COLORS.navigation },
+      other: { label: t.ceo.actionOther, ...ACTION_COLORS.other },
+    }),
+    [t]
+  );
+
+  const routeLabels = useMemo<Record<AnalyticsRouteKey, string>>(
+    () => ({
+      home: t.ceo.routeHome,
+      cliente: t.ceo.routeCliente,
+      seguir: t.ceo.routeSeguir,
+      other: t.ceo.routeOther,
+    }),
+    [t]
+  );
 
   useEffect(() => {
     return subscribeLocalAnalytics(() => setLocalTick((v) => v + 1));
@@ -114,7 +131,10 @@ export const AdminCEODashboard: React.FC = () => {
     [analyticsEvents, pendingBatches]
   );
 
-  const todayCaracas = useMemo(() => getCaracasDateAndHour().date, [localTick]);
+  const todayCaracas = useMemo(() => {
+    void localTick;
+    return getCaracasDateAndHour().date;
+  }, [localTick]);
 
   const cutoffDate = useMemo(() => {
     if (timeRange === 'today') return todayCaracas;
@@ -141,9 +161,9 @@ export const AdminCEODashboard: React.FC = () => {
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
-    for (const c of categories) map.set(c.slug, c.name);
+    for (const c of categories) map.set(c.slug, trCategory(c));
     return map;
-  }, [categories]);
+  }, [categories, trCategory]);
 
   const {
     totalClicks,
@@ -264,8 +284,8 @@ export const AdminCEODashboard: React.FC = () => {
 
       rows.push({
         productId: p.id,
-        name: p.name,
-        categoryName: categoryMap.get(p.category_slug) || p.category_slug,
+        name: trProductName(p),
+        categoryName: categoryMap.get(p.category_slug) || trCategory(p.category_slug),
         image: sanitizeUrl(p.images[0] || ''),
         stock: p.stock,
         price: unitPrice,
@@ -279,7 +299,6 @@ export const AdminCEODashboard: React.FC = () => {
       });
     }
 
-    // Incluir productos históricos presentes en pedidos/clics aunque hayan sido archivados
     for (const [pid, agg] of prodAgg.entries()) {
       if (seenIds.has(pid)) continue;
       const unitsSold = agg.orderUnits;
@@ -292,8 +311,8 @@ export const AdminCEODashboard: React.FC = () => {
       if (popularityScore === 0) continue;
       rows.push({
         productId: pid,
-        name: `Artículo (${pid.slice(0, 12)})`,
-        categoryName: 'Archivo',
+        name: `ID (${pid.slice(0, 12)})`,
+        categoryName: '—',
         image: '',
         stock: 0,
         price: 0,
@@ -316,7 +335,17 @@ export const AdminCEODashboard: React.FC = () => {
       dailyClicksMap: dailyMap,
       productPerformance: rows,
     };
-  }, [allBatches, filteredBatches, filteredOrders, products, categoryMap, timeRange, todayCaracas]);
+  }, [
+    allBatches,
+    filteredBatches,
+    filteredOrders,
+    products,
+    categoryMap,
+    timeRange,
+    todayCaracas,
+    trProductName,
+    trCategory,
+  ]);
 
   const rankedProducts = useMemo(() => {
     const copy = [...productPerformance];
@@ -380,13 +409,12 @@ export const AdminCEODashboard: React.FC = () => {
   const engagementToCartPct =
     totalClicks > 0 ? Math.min(100, (totalCartAdds / totalClicks) * 100) : 0;
 
-  // Serie de tendencia (por hora si "today", o diaria últimos 14/30 días)
   const trendPoints = useMemo(() => {
     if (timeRange === 'today') {
       return hourlyTotals.map((clicks, h) => ({
         key: String(h),
         label: `${String(h).padStart(2, '0')}h`,
-        fullLabel: `${String(h).padStart(2, '0')}:00 hs`,
+        fullLabel: `${String(h).padStart(2, '0')}:00`,
         clicks,
         salesUsd: 0,
       }));
@@ -414,13 +442,12 @@ export const AdminCEODashboard: React.FC = () => {
     [trendPoints]
   );
 
-  // Donut segments para zonas de clic
   const actionBreakdown = useMemo(() => {
-    const entries = (Object.keys(ACTION_META) as AnalyticsActionKey[]).map((key) => ({
+    const entries = (Object.keys(actionMeta) as AnalyticsActionKey[]).map((key) => ({
       key,
-      label: ACTION_META[key].label,
-      color: ACTION_META[key].color,
-      bgClass: ACTION_META[key].bgClass,
+      label: actionMeta[key].label,
+      color: actionMeta[key].color,
+      bgClass: actionMeta[key].bgClass,
       value: actionTotals[key] || 0,
     }));
     const sum = entries.reduce((acc, e) => acc + e.value, 0);
@@ -428,17 +455,17 @@ export const AdminCEODashboard: React.FC = () => {
       total: sum,
       items: entries.sort((a, b) => b.value - a.value),
     };
-  }, [actionTotals]);
+  }, [actionMeta, actionTotals]);
 
   const routeBreakdown = useMemo(() => {
-    const entries = (Object.keys(ROUTE_LABELS) as AnalyticsRouteKey[]).map((key) => ({
+    const entries = (Object.keys(routeLabels) as AnalyticsRouteKey[]).map((key) => ({
       key,
-      label: ROUTE_LABELS[key],
+      label: routeLabels[key],
       value: routeTotals[key] || 0,
     }));
     const maxVal = Math.max(1, ...entries.map((e) => e.value));
     return { maxVal, items: entries.sort((a, b) => b.value - a.value) };
-  }, [routeTotals]);
+  }, [routeLabels, routeTotals]);
 
   const topChartBars = useMemo(() => rankedProducts.slice(0, 8), [rankedProducts]);
 
@@ -517,7 +544,6 @@ export const AdminCEODashboard: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
-  // Coordenadas SVG para la gráfica de tendencia
   const chartW = 640;
   const chartH = 210;
   const padL = 38;
@@ -550,7 +576,6 @@ export const AdminCEODashboard: React.FC = () => {
         ).toFixed(1)} L ${polylinePoints[0].x.toFixed(1)} ${(padT + innerH).toFixed(1)} Z`
       : '';
 
-  // Donut SVG math
   const donutSize = 156;
   const donutStroke = 20;
   const donutRadius = (donutSize - donutStroke) / 2;
@@ -558,32 +583,38 @@ export const AdminCEODashboard: React.FC = () => {
 
   let cumulativeFraction = 0;
 
+  const rangeLabelText =
+    timeRange === 'today'
+      ? t.ceo.rangeToday
+      : timeRange === '7d'
+      ? t.ceo.range7d
+      : timeRange === '30d'
+      ? t.ceo.range30d
+      : t.ceo.rangeAll;
+
   return (
     <div className="space-y-6">
-      {/* Encabezado CEO y Controles */}
+      {/* CEO Header & Controls */}
       <div className="crystal-dark rounded-2xl p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-[#F3D37A] flex items-center gap-1.5">
             <BarChart3 className="w-4 h-4" />
-            <span>Inteligencia Ejecutiva CEO · Tiempo Real</span>
+            <span>{t.ceo.eyebrow}</span>
           </p>
           <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-white mt-1">
-            Popularidad, Ventas y Clics en la Página Web
+            {t.ceo.title}
           </h2>
-          <p className="text-xs text-white/70 mt-1">
-            Monitorea cada clic que hacen visitantes y clientes en tu tienda web y descubre tus
-            productos líderes en demanda e ingresos.
-          </p>
+          <p className="text-xs text-white/70 mt-1">{t.ceo.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center p-1 rounded-xl bg-black/45 border border-white/15">
             {(
               [
-                { id: 'today', label: 'Hoy' },
-                { id: '7d', label: '7 días' },
-                { id: '30d', label: '30 días' },
-                { id: 'all', label: 'Todo' },
+                { id: 'today', label: t.ceo.rangeToday },
+                { id: '7d', label: t.ceo.range7d },
+                { id: '30d', label: t.ceo.range30d },
+                { id: 'all', label: t.ceo.rangeAll },
               ] as const
             ).map((opt) => (
               <button
@@ -609,7 +640,9 @@ export const AdminCEODashboard: React.FC = () => {
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#F3D37A] ${syncing ? 'animate-spin' : ''}`} />
             <span>
-              {pendingClickCount > 0 ? `Sincronizar (${pendingClickCount})` : 'Actualizar'}
+              {pendingClickCount > 0
+                ? `${t.ceo.syncBtnPrefix} (${pendingClickCount})`
+                : t.ceo.refreshBtn}
             </span>
           </button>
 
@@ -619,49 +652,56 @@ export const AdminCEODashboard: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg crystal-gold text-xs font-semibold cursor-pointer whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>Exportar CSV</span>
+            <span>{t.ceo.exportCsvBtn}</span>
           </button>
         </div>
       </div>
 
-      {/* 4 KPIs Ejecutivos CEO */}
+      {/* 4 CEO KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="crystal-card rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-white/65 font-medium">Clics en la Página Web</span>
+            <span className="text-xs text-white/65 font-medium">{t.ceo.kpiClicksTitle}</span>
             <span className="w-8 h-8 rounded-lg crystal-crimson flex items-center justify-center text-[#F3D37A]">
               <MousePointerClick className="w-4 h-4" />
             </span>
           </div>
           <p className="font-mono text-3xl font-bold tabular-nums text-white">
-            {totalClicks.toLocaleString('es-VE')}
+            {totalClicks.toLocaleString(dateLocale)}
           </p>
           <p className="text-[11px] text-white/60 tabular-nums">
-            Hoy: <strong className="text-[#F3D37A]">{todayClicks.toLocaleString('es-VE')}</strong>{' '}
-            clics · {pendingClickCount > 0 ? `${pendingClickCount} locales por subir` : 'Sincronizado'}
+            {t.ceo.kpiTodayPrefix}{' '}
+            <strong className="text-[#F3D37A]">{todayClicks.toLocaleString(dateLocale)}</strong>{' '}
+            {t.ceo.clicksWord} ·{' '}
+            {pendingClickCount > 0
+              ? `${pendingClickCount} ${t.ceo.localPendingSuffix}`
+              : t.ceo.syncedWord}
           </p>
         </div>
 
         <div className="crystal-card rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-white/65 font-medium">Producto Más Vendido</span>
+            <span className="text-xs text-white/65 font-medium">{t.ceo.kpiTopSellerTitle}</span>
             <span className="w-8 h-8 rounded-lg crystal-panel flex items-center justify-center text-[#F3D37A]">
               <TrendingUp className="w-4 h-4" />
             </span>
           </div>
           <p className="font-serif text-lg font-semibold text-white truncate">
-            {topSeller && topSeller.unitsSold > 0 ? topSeller.name : 'Sin ventas en período'}
+            {topSeller && topSeller.unitsSold > 0 ? topSeller.name : t.ceo.noSalesInPeriod}
           </p>
           <p className="text-[11px] text-white/65 font-mono tabular-nums">
             {topSeller && topSeller.unitsSold > 0
-              ? `${topSeller.unitsSold} uds. · ${formatMoney(topSeller.revenueUsd, settings.currency_symbol)}`
-              : `${totalUnitsSold} uds. vendidas totales`}
+              ? `${topSeller.unitsSold} ${t.common.unitsShort} · ${formatMoney(
+                  topSeller.revenueUsd,
+                  settings.currency_symbol
+                )}`
+              : `${totalUnitsSold} ${t.ceo.totalSoldSuffix}`}
           </p>
         </div>
 
         <div className="crystal-card rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-white/65 font-medium">Más Popular por Clics</span>
+            <span className="text-xs text-white/65 font-medium">{t.ceo.kpiTopPopularTitle}</span>
             <span className="w-8 h-8 rounded-lg crystal-panel flex items-center justify-center text-[#FCA5A5]">
               <Flame className="w-4 h-4" />
             </span>
@@ -669,18 +709,18 @@ export const AdminCEODashboard: React.FC = () => {
           <p className="font-serif text-lg font-semibold text-white truncate">
             {topPopular && topPopular.clicks + topPopular.detailViews + topPopular.cartAdds > 0
               ? topPopular.name
-              : 'Esperando interacción'}
+              : t.ceo.awaitingClicks}
           </p>
           <p className="text-[11px] text-white/65 font-mono tabular-nums">
             {topPopular && topPopular.clicks + topPopular.detailViews + topPopular.cartAdds > 0
-              ? `${topPopular.clicks} clics · ${topPopular.detailViews} vistas · ${topPopular.cartAdds} carrito`
-              : 'Navega por el catálogo para registrar clics'}
+              ? `${topPopular.clicks} ${t.ceo.clicksWord} · ${topPopular.detailViews} ${t.ceo.viewsShort} · ${topPopular.cartAdds} ${t.ceo.cartShort}`
+              : t.ceo.noClicksYetHint}
           </p>
         </div>
 
         <div className="crystal-card rounded-xl p-5 space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-white/65 font-medium">Ingresos y Tasa de Carrito</span>
+            <span className="text-xs text-white/65 font-medium">{t.ceo.kpiRevenueTitle}</span>
             <span className="w-8 h-8 rounded-lg crystal-panel flex items-center justify-center text-[#F3D37A]">
               <ShoppingBag className="w-4 h-4" />
             </span>
@@ -689,14 +729,13 @@ export const AdminCEODashboard: React.FC = () => {
             {formatMoney(totalRevenueUsd, settings.currency_symbol)}
           </p>
           <p className="text-[11px] text-white/65 font-mono tabular-nums">
-            {totalCartAdds} al carrito · {engagementToCartPct.toFixed(1)}% por clic web
+            {totalCartAdds} {t.ceo.toCartLabel} · {engagementToCartPct.toFixed(1)}% {t.ceo.perClickSuffix}
           </p>
         </div>
       </div>
 
-      {/* Fila Gráfica 1: Tendencia de Clics Web + Distribución de Clics (Donut) */}
+      {/* Row 1 Charts: Trend + Click Map Donut */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Gráfico SVG Área + Barras de Clics en el Tiempo */}
         <div className="lg:col-span-8 crystal-panel rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -704,13 +743,13 @@ export const AdminCEODashboard: React.FC = () => {
                 <Activity className="w-4 h-4 text-[#F3D37A]" />
                 <span>
                   {timeRange === 'today'
-                    ? 'Actividad de Clics por Hora (Hoy · Caracas)'
-                    : `Evolución Diaria de Clics Web (${timeRange === '7d' ? '7 días' : '14 días'})`}
+                    ? t.ceo.trendTodayTitle
+                    : `${t.ceo.trendDailyPrefix} (${
+                        timeRange === '7d' ? t.ceo.range7d : '14d'
+                      })`}
                 </span>
               </h3>
-              <p className="text-xs text-white/60 mt-0.5">
-                Pasa el cursor sobre cualquier punto para inspeccionar el tráfico de clics.
-              </p>
+              <p className="text-xs text-white/60 mt-0.5">{t.ceo.trendHint}</p>
             </div>
             {hoveredTrendIdx !== null && polylinePoints[hoveredTrendIdx] && (
               <div className="crystal-dark px-3 py-1.5 rounded-lg text-xs font-mono tabular-nums">
@@ -718,12 +757,16 @@ export const AdminCEODashboard: React.FC = () => {
                   {polylinePoints[hoveredTrendIdx].pt.fullLabel}:
                 </span>{' '}
                 <strong className="text-white">
-                  {polylinePoints[hoveredTrendIdx].pt.clicks} clics
+                  {polylinePoints[hoveredTrendIdx].pt.clicks} {t.ceo.clicksWord}
                 </strong>
                 {timeRange !== 'today' && polylinePoints[hoveredTrendIdx].pt.salesUsd > 0 && (
                   <span className="text-emerald-300">
                     {' '}
-                    · {formatMoney(polylinePoints[hoveredTrendIdx].pt.salesUsd, settings.currency_symbol)}
+                    ·{' '}
+                    {formatMoney(
+                      polylinePoints[hoveredTrendIdx].pt.salesUsd,
+                      settings.currency_symbol
+                    )}
                   </span>
                 )}
               </div>
@@ -735,7 +778,7 @@ export const AdminCEODashboard: React.FC = () => {
               viewBox={`0 0 ${chartW} ${chartH}`}
               className="w-full min-w-[460px] h-52 select-none"
               role="img"
-              aria-label="Gráfico de clics en la página web"
+              aria-label={t.ceo.kpiClicksTitle}
             >
               <defs>
                 <linearGradient id="yunzanClicksArea" x1="0" y1="0" x2="0" y2="1">
@@ -750,7 +793,6 @@ export const AdminCEODashboard: React.FC = () => {
                 </linearGradient>
               </defs>
 
-              {/* Guías horizontales */}
               {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
                 const y = padT + innerH - ratio * innerH;
                 const val = Math.round(ratio * maxTrendClicks);
@@ -778,10 +820,8 @@ export const AdminCEODashboard: React.FC = () => {
                 );
               })}
 
-              {/* Área rellena */}
               {areaPath && <path d={areaPath} fill="url(#yunzanClicksArea)" />}
 
-              {/* Línea principal */}
               {linePath && (
                 <path
                   d={linePath}
@@ -793,7 +833,6 @@ export const AdminCEODashboard: React.FC = () => {
                 />
               )}
 
-              {/* Barras sutiles + puntos interactivos + etiquetas eje X */}
               {polylinePoints.map((item, idx) => {
                 const showLabel =
                   trendPoints.length <= 14 || idx % 3 === 0 || idx === trendPoints.length - 1;
@@ -848,15 +887,11 @@ export const AdminCEODashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Gráfico Donut: Dónde hacen clic las personas en la Web */}
+        {/* Click Map Donut */}
         <div className="lg:col-span-4 crystal-panel rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-4">
           <div>
-            <h3 className="font-serif text-xl font-semibold text-white">
-              Mapa de Clics en la Web
-            </h3>
-            <p className="text-xs text-white/60 mt-0.5">
-              Distribución por tipo de interacción de clientes y visitantes.
-            </p>
+            <h3 className="font-serif text-xl font-semibold text-white">{t.ceo.clickMapTitle}</h3>
+            <p className="text-xs text-white/60 mt-0.5">{t.ceo.clickMapSubtitle}</p>
           </div>
 
           <div className="flex items-center justify-center py-1">
@@ -900,11 +935,11 @@ export const AdminCEODashboard: React.FC = () => {
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
                 <span className="font-mono text-2xl font-bold tabular-nums text-white">
                   {hoveredAction
-                    ? actionTotals[hoveredAction].toLocaleString('es-VE')
-                    : totalClicks.toLocaleString('es-VE')}
+                    ? actionTotals[hoveredAction].toLocaleString(dateLocale)
+                    : totalClicks.toLocaleString(dateLocale)}
                 </span>
                 <span className="text-[11px] text-[#F3D37A] truncate max-w-[110px]">
-                  {hoveredAction ? ACTION_META[hoveredAction].label : 'Clics totales'}
+                  {hoveredAction ? actionMeta[hoveredAction].label : t.ceo.totalClicksCenter}
                 </span>
               </div>
             </div>
@@ -937,25 +972,22 @@ export const AdminCEODashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Fila Gráfica 2: Ranking Productos Más Vendidos vs Más Populares */}
+      {/* Row 2: Ranking Chart + Route & Funnel */}
       <div className="crystal-panel rounded-2xl p-5 sm:p-6 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-white/15">
           <div>
             <h3 className="font-serif text-xl sm:text-2xl font-semibold text-white">
-              Ranking Gráfico de Productos: Más Vendidos y Más Populares
+              {t.ceo.rankingTitle}
             </h3>
-            <p className="text-xs text-white/65 mt-0.5">
-              Compara demanda real (clics, vistas de detalle, guardados y carrito) contra unidades
-              vendidas e ingresos.
-            </p>
+            <p className="text-xs text-white/65 mt-0.5">{t.ceo.rankingSubtitle}</p>
           </div>
 
           <div className="inline-flex items-center p-1 rounded-xl bg-black/45 border border-white/15 self-start">
             {(
               [
-                { id: 'combined', label: 'Popularidad CEO' },
-                { id: 'sold', label: 'Más Vendidos' },
-                { id: 'popular', label: 'Más Clicados' },
+                { id: 'combined', label: t.ceo.modeCombined },
+                { id: 'sold', label: t.ceo.modeSold },
+                { id: 'popular', label: t.ceo.modePopular },
               ] as const
             ).map((mode) => (
               <button
@@ -975,12 +1007,9 @@ export const AdminCEODashboard: React.FC = () => {
         </div>
 
         {topChartBars.length === 0 ? (
-          <div className="py-10 text-center text-sm text-white/65">
-            Aún no hay productos o interacciones registradas en este rango.
-          </div>
+          <div className="py-10 text-center text-sm text-white/65">{t.ceo.emptyRanking}</div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Barras Horizontales Gráficas */}
             <div className="lg:col-span-7 space-y-3">
               {topChartBars.map((row, idx) => {
                 const metricVal =
@@ -1029,10 +1058,10 @@ export const AdminCEODashboard: React.FC = () => {
                       <div className="text-right shrink-0 font-mono tabular-nums">
                         <p className="text-xs font-bold text-[#F3D37A]">
                           {rankingMode === 'sold'
-                            ? `${row.unitsSold} uds.`
+                            ? `${row.unitsSold} ${t.common.unitsShort}`
                             : rankingMode === 'popular'
-                            ? `${metricVal} pts. interés`
-                            : `${row.popularityScore} pts. CEO`}
+                            ? `${metricVal} ${t.ceo.ptsInterest}`
+                            : `${row.popularityScore} ${t.ceo.ptsCeo}`}
                         </p>
                         <p className="text-[11px] text-white/60">
                           {formatMoney(row.revenueUsd, settings.currency_symbol)}
@@ -1050,22 +1079,22 @@ export const AdminCEODashboard: React.FC = () => {
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/70 font-mono tabular-nums">
                       <span className="inline-flex items-center gap-1">
                         <MousePointerClick className="w-3 h-3 text-[#F3D37A]" />
-                        {row.clicks} clics
+                        {row.clicks} {t.ceo.clicksWord}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Eye className="w-3 h-3 text-white/70" />
-                        {row.detailViews} vistas
+                        {row.detailViews} {t.ceo.viewsShort}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <ShoppingBag className="w-3 h-3 text-emerald-300" />
-                        {row.cartAdds} carrito
+                        {row.cartAdds} {t.ceo.cartShort}
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Heart className="w-3 h-3 text-[#FCA5A5]" />
-                        {row.saves} guardados
+                        {row.saves} {t.ceo.savesShort}
                       </span>
                       <span className="inline-flex items-center gap-1 text-white font-semibold">
-                        Vendidos: {row.unitsSold}
+                        {t.ceo.soldShort} {row.unitsSold}
                       </span>
                     </div>
                   </div>
@@ -1073,11 +1102,10 @@ export const AdminCEODashboard: React.FC = () => {
               })}
             </div>
 
-            {/* Panel lateral: Clics por Página de la Web + Resumen de Conversión */}
             <div className="lg:col-span-5 space-y-4">
               <div className="p-4 rounded-xl bg-black/40 border border-white/12 space-y-3">
                 <h4 className="font-serif text-lg font-semibold text-white">
-                  Clics por Sección de la Web
+                  {t.ceo.routeClicksTitle}
                 </h4>
                 <div className="space-y-3">
                   {routeBreakdown.items.map((rt) => {
@@ -1090,7 +1118,7 @@ export const AdminCEODashboard: React.FC = () => {
                         <div className="flex items-center justify-between text-xs">
                           <span className="text-white/85">{rt.label}</span>
                           <span className="font-mono tabular-nums font-semibold text-[#F3D37A]">
-                            {rt.value.toLocaleString('es-VE')} clics
+                            {rt.value.toLocaleString(dateLocale)} {t.ceo.clicksWord}
                           </span>
                         </div>
                         <div className="h-2 rounded-full bg-white/10 overflow-hidden">
@@ -1107,33 +1135,35 @@ export const AdminCEODashboard: React.FC = () => {
 
               <div className="p-4 rounded-xl bg-black/40 border border-white/12 space-y-3">
                 <h4 className="font-serif text-lg font-semibold text-white">
-                  Embudo de Clientes en la Tienda
+                  {t.ceo.funnelTitle}
                 </h4>
                 <div className="space-y-2 text-xs">
                   <div className="flex items-center justify-between py-1.5 border-b border-white/10">
-                    <span className="text-white/75">Clics totales en el sitio</span>
+                    <span className="text-white/75">{t.ceo.funnelSiteClicks}</span>
                     <strong className="font-mono tabular-nums text-white">
-                      {totalClicks.toLocaleString('es-VE')}
+                      {totalClicks.toLocaleString(dateLocale)}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between py-1.5 border-b border-white/10">
-                    <span className="text-white/75">Vistas de ficha de producto</span>
+                    <span className="text-white/75">{t.ceo.funnelDetailViews}</span>
                     <strong className="font-mono tabular-nums text-white">
                       {productPerformance
                         .reduce((s, r) => s + r.detailViews, 0)
-                        .toLocaleString('es-VE')}
+                        .toLocaleString(dateLocale)}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between py-1.5 border-b border-white/10">
-                    <span className="text-white/75">Clics “Agregar al Carrito”</span>
+                    <span className="text-white/75">{t.ceo.funnelCartAdds}</span>
                     <strong className="font-mono tabular-nums text-[#F3D37A]">
-                      {totalCartAdds.toLocaleString('es-VE')}
+                      {totalCartAdds.toLocaleString(dateLocale)}
                     </strong>
                   </div>
                   <div className="flex items-center justify-between py-1.5">
-                    <span className="text-white/75">Unidades vendidas ({timeRange})</span>
+                    <span className="text-white/75">
+                      {t.ceo.funnelUnitsSold} ({rangeLabelText})
+                    </span>
                     <strong className="font-mono tabular-nums text-emerald-300">
-                      {totalUnitsSold.toLocaleString('es-VE')} uds.
+                      {totalUnitsSold.toLocaleString(dateLocale)} {t.common.unitsShort}
                     </strong>
                   </div>
                 </div>

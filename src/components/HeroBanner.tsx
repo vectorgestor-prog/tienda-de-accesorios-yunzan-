@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { Banner } from '../types';
 import { sanitizeUrl } from '../utils/formatters';
 
@@ -11,6 +12,7 @@ interface HeroBannerProps {
 
 export const HeroBanner: React.FC<HeroBannerProps> = memo(
   ({ banners, tagline, onActionClick }) => {
+    const { t, trBanner, trAttr } = useI18n();
     const activeBanners = useMemo(
       () =>
         banners
@@ -44,7 +46,8 @@ export const HeroBanner: React.FC<HeroBannerProps> = memo(
       return () => window.clearInterval(timer);
     }, [activeBanners.length, isPaused]);
 
-    const current = activeBanners[index % Math.max(1, activeBanners.length)];
+    const currentRaw = activeBanners[index % Math.max(1, activeBanners.length)];
+    const current = currentRaw ? trBanner(currentRaw) : undefined;
     const imgUrl = current ? sanitizeUrl(current.image_url) : '';
 
     useEffect(() => {
@@ -72,7 +75,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = memo(
             {/* Left Editorial Crystal Copy */}
             <div className="lg:col-span-6 flex flex-col justify-center px-6 sm:px-10 lg:px-12 py-10 lg:py-14 z-10 relative bg-gradient-to-br from-white/[0.06] via-black/40 to-[#7F1D1D]/25 backdrop-blur-xl">
               <p className="text-xs font-semibold tracking-widest uppercase text-[#F3D37A] mb-3">
-                {tagline}
+                {trAttr(tagline)}
               </p>
               <h1 className="font-serif text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.1] text-balance text-white">
                 {current.title}
@@ -96,7 +99,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = memo(
                     <button
                       type="button"
                       onClick={handlePrev}
-                      aria-label="Banner anterior"
+                      aria-label={t.hero.prevBannerAria}
                       className="p-2.5 rounded-lg bg-white/10 backdrop-blur-md border border-white/20 text-white hover:border-[#D4AF37] hover:text-[#F3D37A] transition-colors cursor-pointer"
                     >
                       <ChevronLeft className="w-4 h-4" />
@@ -104,7 +107,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = memo(
                     <button
                       type="button"
                       onClick={handleNext}
-                      aria-label="Banner siguiente"
+                      aria-label={t.hero.nextBannerAria}
                       className="p-2.5 rounded-lg bg-white/10 backdrop-blur-md border border-white/20 text-white hover:border-[#D4AF37] hover:text-[#F3D37A] transition-colors cursor-pointer"
                     >
                       <ChevronRight className="w-4 h-4" />
@@ -120,7 +123,7 @@ export const HeroBanner: React.FC<HeroBannerProps> = memo(
                       key={b.id}
                       type="button"
                       onClick={() => setIndex(i)}
-                      aria-label={`Ver banner ${i + 1}`}
+                      aria-label={`${t.hero.viewBannerAria} ${i + 1}`}
                       className={`h-1.5 rounded-full transition-all cursor-pointer ${
                         i === index % activeBanners.length
                           ? 'w-8 bg-[#D4AF37]'

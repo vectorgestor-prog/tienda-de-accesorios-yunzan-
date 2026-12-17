@@ -1,5 +1,6 @@
 import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Clock } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import { Product } from '../types';
 import { ProductCard } from './ProductCard';
@@ -30,6 +31,7 @@ function calculateTimeLeft(endIso: string): TimeLeft {
 }
 
 const FlashCountdown: React.FC<{ endIso: string }> = memo(({ endIso }) => {
+  const { t } = useI18n();
   const [timeLeft, setTimeLeft] = useState<TimeLeft>(() => calculateTimeLeft(endIso));
 
   useEffect(() => {
@@ -43,7 +45,7 @@ const FlashCountdown: React.FC<{ endIso: string }> = memo(({ endIso }) => {
   return (
     <div className="crystal-panel flex items-center gap-3 px-4 py-2.5 rounded-xl border-[#D4AF37]/40 self-start sm:self-auto">
       <Clock className="w-4 h-4 text-[#F3D37A] shrink-0" />
-      <span className="text-xs text-white/80 whitespace-nowrap">Finaliza en</span>
+      <span className="text-xs text-white/80 whitespace-nowrap">{t.flashDeals.endsIn}</span>
       <div className="font-mono tabular-nums text-sm font-semibold tracking-wider text-[#F3D37A] whitespace-nowrap">
         {timeLeft.hours}:{timeLeft.minutes}:{timeLeft.seconds}
       </div>
@@ -63,6 +65,7 @@ export const FlashDeals: React.FC<FlashDealsProps> = memo(({ products, flashSale
     savedOptions,
     toggleSavedProduct,
   } = useStore();
+  const { t, trCategory } = useI18n();
 
   const categoryMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -91,11 +94,11 @@ export const FlashDeals: React.FC<FlashDealsProps> = memo(({ products, flashSale
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-white/15">
         <div>
           <p className="text-xs font-semibold tracking-widest uppercase text-[#F3D37A]">
-            Selección por tiempo limitado · {flashItems.length}{' '}
-            {flashItems.length === 1 ? 'pieza' : 'piezas'}
+            {t.flashDeals.eyebrowPrefix} · {flashItems.length}{' '}
+            {flashItems.length === 1 ? t.flashDeals.pieceSingular : t.flashDeals.piecePlural}
           </p>
           <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-white mt-1">
-            Ofertas Relámpago
+            {t.flashDeals.title}
           </h2>
         </div>
 
@@ -113,7 +116,10 @@ export const FlashDeals: React.FC<FlashDealsProps> = memo(({ products, flashSale
           <ProductCard
             key={product.id}
             product={product}
-            categoryName={categoryMap.get(product.category_slug) || product.category_slug}
+            categoryName={trCategory({
+              slug: product.category_slug,
+              name: categoryMap.get(product.category_slug) || product.category_slug,
+            })}
             currencySymbol={settings.currency_symbol}
             bcvRate={effectiveBcvRate}
             binanceRate={effectiveBinanceRate}

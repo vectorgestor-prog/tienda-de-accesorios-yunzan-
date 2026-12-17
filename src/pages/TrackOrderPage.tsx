@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Check, Package, Search, Truck, XCircle } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import { Order, OrderStatus } from '../types';
 import { formatMoney, sanitizeUrl } from '../utils/formatters';
@@ -15,6 +16,7 @@ const TIMELINE_STEPS: OrderStatus[] = [
 
 export const TrackOrderPage: React.FC = () => {
   const { trackOrder, settings } = useStore();
+  const { t, dateLocale, trOrderStatus, trOrderItemName, trAttr } = useI18n();
   const [searchParams] = useSearchParams();
   const [codeInput, setCodeInput] = useState(searchParams.get('code') || '');
   const [loading, setLoading] = useState(false);
@@ -53,14 +55,14 @@ export const TrackOrderPage: React.FC = () => {
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-12 text-white">
       <div className="text-center max-w-xl mx-auto">
         <p className="text-xs font-medium uppercase tracking-widest text-[#F3D37A]">
-          Seguimiento en Tiempo Real
+          {t.track.eyebrow}
         </p>
         <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-white mt-1">
-          Seguir mi Pedido
+          {t.track.title}
         </h1>
         <p className="mt-2 text-sm text-white/70">
-          Ingresa tu código único de pedido (ej. <span className="font-mono text-[#F3D37A]">YZ-00123</span>) para
-          consultar el estado exacto de preparación y envío.
+          {t.track.subtitleBefore} <span className="font-mono text-[#F3D37A]">YZ-00123</span>
+          {t.track.subtitleAfter}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 flex gap-2">
@@ -70,7 +72,7 @@ export const TrackOrderPage: React.FC = () => {
               type="text"
               value={codeInput}
               onChange={(e) => setCodeInput(e.target.value)}
-              placeholder="Ej. YZ-00123"
+              placeholder={t.track.placeholder}
               className="w-full pl-10 pr-4 py-3 text-sm font-mono uppercase crystal-input rounded-lg"
             />
           </div>
@@ -79,7 +81,7 @@ export const TrackOrderPage: React.FC = () => {
             disabled={loading}
             className="px-6 py-3 rounded-lg crystal-crimson text-white text-sm font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
-            {loading ? 'Buscando...' : 'Consultar'}
+            {loading ? t.track.searching : t.track.consultBtn}
           </button>
         </form>
       </div>
@@ -88,10 +90,11 @@ export const TrackOrderPage: React.FC = () => {
         <div className="mt-10 crystal-panel rounded-xl p-8 text-center">
           <Package className="w-10 h-10 text-[#F3D37A]/45 mx-auto mb-3" />
           <h2 className="font-serif text-2xl font-semibold text-white">
-            No encontramos ese código
+            {t.track.notFoundTitle}
           </h2>
           <p className="text-sm text-white/70 mt-1">
-            Verifica que esté escrito correctamente (por ejemplo <span className="font-mono text-[#F3D37A]">YZ-00123</span>).
+            {t.track.notFoundDescBefore}{' '}
+            <span className="font-mono text-[#F3D37A]">YZ-00123</span>).
           </p>
         </div>
       )}
@@ -100,19 +103,25 @@ export const TrackOrderPage: React.FC = () => {
         <div className="mt-10 crystal-panel rounded-xl p-6 sm:p-8 space-y-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/15">
             <div>
-              <p className="text-xs text-white/60 uppercase tracking-wider">Código de Pedido</p>
+              <p className="text-xs text-white/60 uppercase tracking-wider">
+                {t.track.orderCodeLabel}
+              </p>
               <h2 className="font-mono text-2xl font-bold text-white mt-0.5">
                 {order.order_code}
               </h2>
               <p className="text-xs text-white/65 mt-1">
-                Cliente: <strong className="text-white">{order.customer_name}</strong> ·{' '}
-                {new Date(order.created_at).toLocaleDateString('es-VE', {
+                {t.track.customerLabel}{' '}
+                <strong className="text-white">{order.customer_name}</strong> ·{' '}
+                {new Date(order.created_at).toLocaleDateString(dateLocale, {
                   dateStyle: 'medium',
                 })}
               </p>
               <p className="text-xs text-white/65 mt-1">
-                Origen: <strong className="text-white">{order.order_source || 'Web Oficial'}</strong> ·
-                Código de Socio:{' '}
+                {t.track.sourceLabel}{' '}
+                <strong className="text-white">
+                  {trAttr(order.order_source || 'Web Oficial')}
+                </strong>{' '}
+                · {t.track.partnerCodeLabel}{' '}
                 <span className="font-mono font-semibold text-[#F3D37A]">
                   {order.partner_code || settings.partner_code}
                 </span>
@@ -120,8 +129,10 @@ export const TrackOrderPage: React.FC = () => {
             </div>
 
             <div className="text-left sm:text-right">
-              <p className="text-xs text-white/60">Estado actual</p>
-              <p className="font-serif text-xl font-semibold text-[#F3D37A]">{order.status}</p>
+              <p className="text-xs text-white/60">{t.track.currentStatusLabel}</p>
+              <p className="font-serif text-xl font-semibold text-[#F3D37A]">
+                {trOrderStatus(order.status)}
+              </p>
             </div>
           </div>
 
@@ -129,7 +140,7 @@ export const TrackOrderPage: React.FC = () => {
           {order.status === 'Cancelado' ? (
             <div className="flex items-center gap-3 p-4 rounded-lg bg-[#7F1D1D]/45 border border-[#DC2626]/60 text-[#FCA5A5] text-sm">
               <XCircle className="w-5 h-5 shrink-0" />
-              <span>Este pedido fue marcado como cancelado. Contáctanos por WhatsApp para más detalles.</span>
+              <span>{t.track.cancelledBanner}</span>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
@@ -161,7 +172,7 @@ export const TrackOrderPage: React.FC = () => {
                             : 'text-white/45'
                         }`}
                       >
-                        {step}
+                        {trOrderStatus(step)}
                       </p>
                     </div>
                   </div>
@@ -172,27 +183,30 @@ export const TrackOrderPage: React.FC = () => {
 
           {/* Items Summary */}
           <div className="pt-6 border-t border-white/15 space-y-3">
-            <h3 className="font-serif text-lg font-semibold text-white">Detalle de Artículos</h3>
+            <h3 className="font-serif text-lg font-semibold text-white">
+              {t.track.itemsTitle}
+            </h3>
             <div className="divide-y divide-white/15">
               {order.items.map((item, i) => {
                 const img = sanitizeUrl(item.image || '');
+                const itemName = trOrderItemName(item);
                 return (
                   <div key={i} className="py-3 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3 min-w-0">
                       {img && (
                         <img
                           src={img}
-                          alt={item.name}
+                          alt={itemName}
                           referrerPolicy="no-referrer"
                           className="w-12 h-12 rounded-md object-cover bg-black/40 border border-white/15 shrink-0"
                         />
                       )}
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-white truncate">{item.name}</p>
+                        <p className="text-sm font-medium text-white truncate">{itemName}</p>
                         <p className="text-xs text-white/60">
-                          Cant: {item.quantity}
-                          {item.color ? ` · ${item.color}` : ''}
-                          {item.size ? ` · ${item.size}` : ''}
+                          {t.track.qtyShort} {item.quantity}
+                          {item.color ? ` · ${trAttr(item.color)}` : ''}
+                          {item.size ? ` · ${trAttr(item.size)}` : ''}
                         </p>
                       </div>
                     </div>
@@ -205,7 +219,7 @@ export const TrackOrderPage: React.FC = () => {
             </div>
 
             <div className="pt-3 border-t border-white/15 flex justify-between items-center text-base font-semibold">
-              <span className="text-white">Total del Pedido</span>
+              <span className="text-white">{t.track.totalOrderLabel}</span>
               <span className="tabular-nums text-[#F3D37A]">
                 {formatMoney(order.total, settings.currency_symbol)}
               </span>

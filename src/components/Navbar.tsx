@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Menu, ShoppingBag, SlidersHorizontal, X } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import { sanitizeUrl } from '../utils/formatters';
+import { LanguageSelector } from './LanguageSelector';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export const Navbar: React.FC = () => {
   const { cart, setCartOpen, settings, savedOptions, setSidebarOpen } = useStore();
+  const { t } = useI18n();
   const [mobileOpen, setMobileOpen] = useState(false);
   const location = useLocation();
 
@@ -14,10 +17,10 @@ export const Navbar: React.FC = () => {
   const logoSrc = sanitizeUrl(settings.logo_url);
 
   const navLinks = [
-    { label: 'Catálogo', to: '/' },
-    { label: 'Seguir Pedido', to: '/seguir' },
-    { label: 'Mi Cuenta', to: '/cliente' },
-    { label: 'Admin', to: '/admin' },
+    { label: t.nav.catalog, to: '/' },
+    { label: t.nav.trackOrder, to: '/seguir' },
+    { label: t.nav.myAccount, to: '/cliente' },
+    { label: t.nav.admin, to: '/admin' },
   ];
 
   const isActive = (to: string) =>
@@ -25,7 +28,7 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 bg-black/55 backdrop-blur-2xl border-b border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.45)]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 sm:gap-6">
         {/* Zone 1: Brand Wordmark + Circular Emblem Logo */}
         <Link
           to="/"
@@ -50,7 +53,7 @@ export const Navbar: React.FC = () => {
         {/* Zone 2: Clean Single-Line Navigation Links */}
         <nav
           data-analytics-action="navigation"
-          className="hidden md:flex items-center gap-7 text-sm font-medium text-white/75"
+          className="hidden md:flex items-center gap-6 lg:gap-7 text-sm font-medium text-white/75"
         >
           {navLinks.map((link) => (
             <Link
@@ -67,8 +70,11 @@ export const Navbar: React.FC = () => {
           ))}
         </nav>
 
-        {/* Zone 3: Install App + Primary Action (Cart) + Mobile Toggle */}
+        {/* Zone 3: Language + Install App + Cart + Mobile Toggle */}
         <div className="flex items-center gap-2 shrink-0">
+          <div className="hidden md:block">
+            <LanguageSelector variant="compact" />
+          </div>
           <div className="hidden sm:block">
             <PWAInstallButton variant="navbar" />
           </div>
@@ -76,11 +82,11 @@ export const Navbar: React.FC = () => {
             type="button"
             onClick={() => setCartOpen(true)}
             data-analytics-action="cart"
-            aria-label="Abrir carrito de compras"
-            className="crystal-crimson inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold text-white rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            aria-label={t.nav.openCartAria}
+            className="crystal-crimson inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 text-xs sm:text-sm font-semibold text-white rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
           >
             <ShoppingBag className="w-4 h-4 text-[#F3D37A]" />
-            <span>Carrito</span>
+            <span>{t.nav.cart}</span>
             <span className="font-mono tabular-nums text-[#F3D37A] font-semibold">
               ({totalItems})
             </span>
@@ -89,7 +95,7 @@ export const Navbar: React.FC = () => {
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}
-            aria-label={mobileOpen ? 'Cerrar menú' : 'Abrir menú'}
+            aria-label={mobileOpen ? t.nav.closeMenuAria : t.nav.openMenuAria}
             className="md:hidden p-2 rounded-lg text-white hover:bg-white/10 border border-white/15 transition-colors"
           >
             {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -99,7 +105,14 @@ export const Navbar: React.FC = () => {
 
       {/* Mobile Dropdown Drawer */}
       {mobileOpen && (
-        <nav className="md:hidden border-t border-white/15 bg-[#0A080C]/92 backdrop-blur-2xl px-4 py-3 space-y-1.5">
+        <nav className="md:hidden border-t border-white/15 bg-[#0A080C]/92 backdrop-blur-2xl px-4 py-3 space-y-2">
+          <div className="pb-2 border-b border-white/10">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#F3D37A] mb-1.5">
+              {t.common.languageLabel}
+            </p>
+            <LanguageSelector variant="full" />
+          </div>
+
           {navLinks.map((link) => (
             <Link
               key={link.to}
@@ -125,7 +138,7 @@ export const Navbar: React.FC = () => {
             >
               <span className="inline-flex items-center gap-2">
                 <SlidersHorizontal className="w-4 h-4 text-[#F3D37A]" />
-                <span>Opciones Guardadas</span>
+                <span>{t.nav.savedOptions}</span>
               </span>
               {savedOptions.savedProductIds.length > 0 && (
                 <span className="text-xs font-mono tabular-nums text-[#F3D37A]">

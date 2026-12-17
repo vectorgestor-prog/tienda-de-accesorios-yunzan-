@@ -36,6 +36,7 @@ import {
 import { AdminCEODashboard } from '../components/AdminCEODashboard';
 import { AdminCRMPanel } from '../components/AdminCRMPanel';
 import { StoreLocationPreviewMap } from '../components/StoreLocationMap';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import {
   getPendingAnalyticsAsBatches,
@@ -137,6 +138,19 @@ export const AdminPage: React.FC = () => {
     importProductsMerge,
     refreshData,
   } = useStore();
+  const {
+    t,
+    dateLocale,
+    trProductName,
+    trCategory,
+    trOrderStatus,
+    trInvoiceStatus,
+    trOrderItemName,
+    trPaymentMode,
+    trSocialLabel,
+    trCertCategory,
+    trCertStatus,
+  } = useI18n();
 
   const [tab, setTab] = useState<AdminTab>('dashboard');
   const [localClickTick, setLocalClickTick] = useState(0);
@@ -267,11 +281,11 @@ export const AdminPage: React.FC = () => {
       const session = await loginWithGoogle();
       if (session.role !== 'admin') {
         setLoginError(
-          `La cuenta (${session.email}) ingresó como cliente y no tiene permisos de administrador.`
+          `${t.admin.noAdminRolePrefix} (${session.email}) ${t.admin.noAdminRoleSuffix}`
         );
       }
     } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'No se pudo iniciar sesión con Google.');
+      setLoginError(err instanceof Error ? err.message : t.admin.loginFailErr);
     } finally {
       setLoginBusy(false);
     }
@@ -287,17 +301,16 @@ export const AdminPage: React.FC = () => {
             </div>
             <div>
               <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold">
-                Acceso Súper Usuario
+                {t.admin.superUserAccess}
               </p>
               <h1 className="font-serif text-2xl font-semibold text-white">
-                Panel Administrativo Yunzan
+                {t.admin.loginTitle}
               </h1>
             </div>
           </div>
 
           <p className="text-xs text-white/75 leading-relaxed">
-            Inicia sesión con tu cuenta de Google autorizada para administrar el catálogo, pedidos,
-            facturas y clientes.
+            {t.admin.loginDesc}
           </p>
 
           {loginError && (
@@ -309,14 +322,14 @@ export const AdminPage: React.FC = () => {
           {authSession && authSession.role !== 'admin' && (
             <div className="p-3 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-xs text-[#F3D37A] space-y-2">
               <p>
-                Sesión actual: <strong className="text-white">{authSession.email}</strong> (sin acceso administrativo).
+                {t.admin.currentSession} <strong className="text-white">{authSession.email}</strong> {t.admin.noAdminAccess}
               </p>
               <button
                 type="button"
                 onClick={logout}
                 className="underline font-semibold text-white hover:text-[#F3D37A] cursor-pointer"
               >
-                Cerrar sesión actual
+                {t.admin.logoutCurrent}
               </button>
             </div>
           )}
@@ -327,7 +340,7 @@ export const AdminPage: React.FC = () => {
             onClick={handleGoogleAdminLogin}
             className="w-full py-3 rounded-lg crystal-crimson text-white text-sm font-semibold disabled:opacity-50 transition-all cursor-pointer"
           >
-            {loginBusy ? 'Verificando...' : 'Ingresar con Google'}
+            {loginBusy ? t.admin.verifying : t.admin.signInGoogle}
           </button>
         </div>
       </div>
@@ -357,7 +370,7 @@ export const AdminPage: React.FC = () => {
     const currentCount = prodForm.images.length;
     const remainingSlots = Math.max(0, 6 - currentCount);
     if (remainingSlots === 0) {
-      setProdError('Máximo 6 fotos por producto. Elimina una para subir otra.');
+      setProdError(t.admin.maxPhotosErr);
       return;
     }
 
@@ -365,7 +378,7 @@ export const AdminPage: React.FC = () => {
     const skippedCount = files.length - selectedFiles.length;
 
     setUploadingImages(true);
-    setProdMsg(`Optimizando ${selectedFiles.length} foto(s) a WebP...`);
+    setProdMsg(`${t.admin.optimizingPhotos} (${selectedFiles.length})`);
     try {
       const uploaded: string[] = [];
       let totalOrig = 0;
@@ -381,13 +394,13 @@ export const AdminPage: React.FC = () => {
         images: [...prev.images, ...uploaded].slice(0, 6),
       }));
       setProdMsg(
-        `${uploaded.length} foto(s) optimizadas (${formatBytes(totalOrig)} → ${formatBytes(
+        `${uploaded.length} ${t.admin.photosWord} (${formatBytes(totalOrig)} → ${formatBytes(
           totalComp
-        )})${skippedCount > 0 ? `. Se omitieron ${skippedCount} por límite de 6 fotos.` : '.'}`
+        )})${skippedCount > 0 ? ` · ${skippedCount} ${t.admin.jsonSkippedWord}` : '.'}`
       );
     } catch (err) {
       setProdMsg('');
-      setProdError(err instanceof Error ? err.message : 'Error optimizando imagen.');
+      setProdError(err instanceof Error ? err.message : t.admin.imgOptErr);
     } finally {
       setUploadingImages(false);
     }
@@ -396,7 +409,7 @@ export const AdminPage: React.FC = () => {
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (uploadingImages) {
-      setProdError('Espera un instante a que terminen de optimizarse las fotos.');
+      setProdError(t.admin.waitPhotosErr);
       return;
     }
     setProdMsg('');
@@ -404,7 +417,7 @@ export const AdminPage: React.FC = () => {
 
     const rawPrice = Number(String(prodForm.price).replace(',', '.'));
     if (!Number.isFinite(rawPrice) || rawPrice < 0) {
-      setProdError('Ingresa un precio válido mayor o igual a 0.');
+      setProdError(t.admin.invalidPriceErr);
       return;
     }
 
@@ -413,7 +426,7 @@ export const AdminPage: React.FC = () => {
     if (rawSaleStr !== '') {
       const n = Number(rawSaleStr);
       if (!Number.isFinite(n) || n < 0) {
-        setProdError('El Precio Oferta debe ser un número válido o quedar vacío.');
+        setProdError(t.admin.invalidSalePriceErr);
         return;
       }
       parsedSalePrice = n > 0 ? Math.round(n * 100) / 100 : null;
@@ -480,15 +493,9 @@ export const AdminPage: React.FC = () => {
         flash_deal: false,
         active: true,
       });
-      setProdMsg(
-        wasEditing
-          ? 'Producto y fotos actualizados correctamente en el catálogo.'
-          : 'Producto y fotos creados y publicados en el catálogo.'
-      );
+      setProdMsg(wasEditing ? t.admin.prodUpdatedMsg : t.admin.prodCreatedMsg);
     } catch (err) {
-      setProdError(
-        err instanceof Error ? err.message : 'No se pudo guardar el producto.'
-      );
+      setProdError(err instanceof Error ? err.message : t.admin.prodSaveErr);
     } finally {
       setProdBusy(false);
     }
@@ -549,11 +556,9 @@ export const AdminPage: React.FC = () => {
         resetProductForm();
       }
       setConfirmDeleteId(null);
-      setProdMsg(`Producto "${p.name}" eliminado y sincronizado con la tienda.`);
+      setProdMsg(`${t.admin.prodDeletedMsg} (${trProductName(p)})`);
     } catch (err) {
-      setProdError(
-        err instanceof Error ? err.message : 'No se pudo eliminar el producto.'
-      );
+      setProdError(err instanceof Error ? err.message : t.admin.prodDeleteErr);
     } finally {
       setDeletingProductId(null);
     }
@@ -575,19 +580,13 @@ export const AdminPage: React.FC = () => {
       setCfgForm(nextSettings);
       await saveSettings(nextSettings);
       if (resolved.address) {
-        setLocationMsg(
-          'Tu ubicación actual se guardó como la dirección oficial de la tienda y el pin de Google Maps.'
-        );
+        setLocationMsg(t.admin.gpsSavedFullMsg);
       } else {
-        setLocationMsg(
-          'Coordenadas GPS guardadas en el mapa. Si deseas, ajusta manualmente la dirección física visible abajo.'
-        );
+        setLocationMsg(t.admin.gpsSavedCoordsMsg);
       }
-      setCfgSaved('Ubicación de la tienda guardada y publicada en Google Maps.');
+      setCfgSaved(t.admin.gpsSavedToast);
     } catch (err) {
-      setLocationError(
-        err instanceof Error ? err.message : 'No se pudo obtener tu ubicación GPS actual.'
-      );
+      setLocationError(err instanceof Error ? err.message : t.admin.gpsErr);
     } finally {
       setLocatingStore(false);
     }
@@ -603,11 +602,7 @@ export const AdminPage: React.FC = () => {
       store_lng: lng,
       store_address: resolved.address || prev.store_address,
     }));
-    setLocationMsg(
-      resolved.address
-        ? 'Pin y dirección actualizados desde el mapa. Pulsa "Guardar Configuración" para publicar si aún no guardas.'
-        : 'Pin actualizado en el mapa. Pulsa "Guardar Configuración" para publicar.'
-    );
+    setLocationMsg(resolved.address ? t.admin.mapPinFullMsg : t.admin.mapPinCoordsMsg);
   };
 
   const filteredOrders = orders.filter((o) => {
@@ -741,10 +736,10 @@ export const AdminPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-white/15">
         <div>
           <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold">
-            Consola Súper Usuario
+            {t.admin.consoleEyebrow}
           </p>
           <h1 className="font-serif text-3xl font-semibold text-white">
-            Administración · {settings.store_name}
+            {t.admin.consoleTitlePrefix} · {settings.store_name}
           </h1>
         </div>
 
@@ -764,7 +759,7 @@ export const AdminPage: React.FC = () => {
             ) : (
               <Wifi className="w-3.5 h-3.5 text-[#F3D37A]" />
             )}
-            <span>{offlineModeEnabled ? 'Modo Offline: Activo' : 'Modo Offline'}</span>
+            <span>{offlineModeEnabled ? t.admin.offlineActive : t.admin.offlineBtn}</span>
           </button>
 
           <button
@@ -775,7 +770,7 @@ export const AdminPage: React.FC = () => {
           >
             <RefreshCw className={`w-3.5 h-3.5 text-[#F3D37A] ${isSyncing ? 'animate-spin' : ''}`} />
             <span>
-              {pendingSyncCount > 0 ? `Sincronizar (${pendingSyncCount})` : 'Sincronizar'}
+              {pendingSyncCount > 0 ? `${t.admin.syncBtn} (${pendingSyncCount})` : t.admin.syncBtn}
             </span>
           </button>
 
@@ -785,7 +780,7 @@ export const AdminPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/10 border border-[#D4AF37]/50 text-xs font-medium text-[#F3D37A] hover:bg-white/15 cursor-pointer transition-colors"
           >
             <Database className="w-3.5 h-3.5 text-[#F3D37A]" />
-            Cargar 12 Productos Demo
+            {t.admin.seedBtn}
           </button>
 
           <button
@@ -794,7 +789,7 @@ export const AdminPage: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg crystal-crimson text-white text-xs font-medium cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5 text-[#F3D37A]" />
-            Salir
+            {t.admin.exitBtn}
           </button>
         </div>
       </div>
@@ -803,23 +798,23 @@ export const AdminPage: React.FC = () => {
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
         {(
           [
-            { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
-            { id: 'ceo', label: 'Panel CEO', icon: <BarChart3 className="w-4 h-4" /> },
-            { id: 'productos', label: 'Productos', icon: <Package className="w-4 h-4" /> },
+            { id: 'dashboard', label: t.admin.tabDashboard, icon: <LayoutDashboard className="w-4 h-4" /> },
+            { id: 'ceo', label: t.admin.tabCeo, icon: <BarChart3 className="w-4 h-4" /> },
+            { id: 'productos', label: t.admin.tabProducts, icon: <Package className="w-4 h-4" /> },
             {
               id: 'catalogos',
-              label: 'Categorías y Banners',
+              label: t.admin.tabCatalogs,
               icon: <ImageIcon className="w-4 h-4" />,
             },
-            { id: 'pedidos', label: 'Pedidos', icon: <ShoppingBag className="w-4 h-4" /> },
-            { id: 'facturas', label: 'Facturas', icon: <FileText className="w-4 h-4" /> },
+            { id: 'pedidos', label: t.admin.tabOrders, icon: <ShoppingBag className="w-4 h-4" /> },
+            { id: 'facturas', label: t.admin.tabInvoices, icon: <FileText className="w-4 h-4" /> },
             {
               id: 'transacciones',
-              label: 'Transacciones',
+              label: t.admin.tabTransactions,
               icon: <Receipt className="w-4 h-4" />,
             },
-            { id: 'crm', label: 'CRM y KYC', icon: <Users className="w-4 h-4" /> },
-            { id: 'config', label: 'Configuración', icon: <Settings className="w-4 h-4" /> },
+            { id: 'crm', label: t.admin.tabCrm, icon: <Users className="w-4 h-4" /> },
+            { id: 'config', label: t.admin.tabConfig, icon: <Settings className="w-4 h-4" /> },
           ] as const
         ).map((item) => (
           <button
@@ -847,13 +842,13 @@ export const AdminPage: React.FC = () => {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Ventas Totales</p>
+              <p className="text-xs text-white/65">{t.admin.kpiTotalSales}</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-white mt-1">
                 {formatMoney(totalSales, settings.currency_symbol)}
               </p>
             </div>
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Pedidos del Día</p>
+              <p className="text-xs text-white/65">{t.admin.kpiOrdersToday}</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-white mt-1">
                 {ordersToday}
               </p>
@@ -861,20 +856,20 @@ export const AdminPage: React.FC = () => {
             <div className="crystal-card rounded-xl p-5">
               <p className="text-xs text-white/65 flex items-center gap-1.5">
                 <MousePointerClick className="w-3.5 h-3.5 text-[#F3D37A]" />
-                <span>Clics en la Web</span>
+                <span>{t.admin.kpiWebClicks}</span>
               </p>
               <p className="font-mono text-2xl font-bold tabular-nums text-[#F3D37A] mt-1">
-                {dashboardWebClicks.toLocaleString('es-VE')}
+                {dashboardWebClicks.toLocaleString(dateLocale)}
               </p>
             </div>
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Productos con Poco Stock</p>
+              <p className="text-xs text-white/65">{t.admin.kpiLowStock}</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-[#F3D37A] mt-1">
                 {lowStockProducts.length}
               </p>
             </div>
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Verificaciones KYC Pendientes</p>
+              <p className="text-xs text-white/65">{t.admin.kpiPendingKyc}</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-[#FCA5A5] mt-1">
                 {pendingKycCount}
               </p>
@@ -885,12 +880,12 @@ export const AdminPage: React.FC = () => {
             <div className="space-y-1">
               <p className="text-xs uppercase tracking-widest font-semibold text-[#F3D37A] flex items-center gap-1.5">
                 <BarChart3 className="w-4 h-4" />
-                <span>Panel Gráfico CEO Disponible</span>
+                <span>{t.admin.ceoBannerEyebrow}</span>
               </p>
               <p className="text-sm text-white">
                 {topDashboardProduct && (topDashboardProduct.sales_count || 0) > 0
-                  ? `Producto líder en ventas: ${topDashboardProduct.name} (${topDashboardProduct.sales_count} uds.) · ${dashboardWebClicks.toLocaleString('es-VE')} clics totales registrados en la web.`
-                  : `${dashboardWebClicks.toLocaleString('es-VE')} clics registrados en la web. Revisa gráficas de popularidad, zonas de clic y productos más vendidos.`}
+                  ? `${t.admin.ceoLeadPrefix} ${trProductName(topDashboardProduct)} (${topDashboardProduct.sales_count} ${t.common.unitsShort}) · ${dashboardWebClicks.toLocaleString(dateLocale)} ${t.admin.ceoTotalClicksSuffix}`
+                  : `${dashboardWebClicks.toLocaleString(dateLocale)} ${t.admin.ceoFallbackSummary}`}
               </p>
             </div>
             <button
@@ -902,21 +897,21 @@ export const AdminPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg crystal-gold text-xs font-semibold cursor-pointer whitespace-nowrap self-start sm:self-center"
             >
               <BarChart3 className="w-4 h-4" />
-              <span>Abrir Panel Gráfico CEO →</span>
+              <span>{t.admin.openCeoBtn}</span>
             </button>
           </div>
 
           <div className="crystal-panel rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
-                <p className="text-xs text-white/65">Tasa Oficial BCV (Auto-actualización diaria)</p>
+                <p className="text-xs text-white/65">{t.admin.bcvDailyLabel}</p>
                 <p className="font-mono text-xl font-bold tabular-nums text-white mt-0.5">
                   Bs. {rates.bcv_rate.toFixed(2)} / USD
                 </p>
                 <p className="text-[11px] text-white/55">{rates.source_bcv}</p>
               </div>
               <div>
-                <p className="text-xs text-white/65">Cotización Binance P2P (USDT en Bs.)</p>
+                <p className="text-xs text-white/65">{t.admin.binanceDailyLabel}</p>
                 <p className="font-mono text-xl font-bold tabular-nums text-[#F3D37A] mt-0.5">
                   Bs. {rates.binance_usdt_rate.toFixed(2)} / USDT
                 </p>
@@ -930,7 +925,7 @@ export const AdminPage: React.FC = () => {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white/10 border border-white/20 text-xs font-semibold text-white hover:border-[#D4AF37] cursor-pointer self-start sm:self-center transition-colors"
             >
               <RefreshCw className={`w-3.5 h-3.5 text-[#F3D37A] ${ratesLoading ? 'animate-spin' : ''}`} />
-              {ratesLoading ? 'Consultando APIs...' : 'Sincronizar BCV & Binance'}
+              {ratesLoading ? t.admin.queryingApis : t.admin.syncRatesBtn}
             </button>
           </div>
 
@@ -938,26 +933,26 @@ export const AdminPage: React.FC = () => {
             <div className="flex items-center gap-2 mb-4">
               <AlertTriangle className="w-5 h-5 text-[#F3D37A]" />
               <h2 className="font-serif text-xl font-semibold text-white">
-                Alertas de Inventario Bajo (≤ 5)
+                {t.admin.lowStockTitle}
               </h2>
             </div>
             {lowStockProducts.length === 0 ? (
-              <p className="text-sm text-white/65">Todo el inventario tiene stock saludable.</p>
+              <p className="text-sm text-white/65">{t.admin.lowStockHealthy}</p>
             ) : (
               <div className="divide-y divide-white/15">
                 {lowStockProducts.map((p) => (
                   <div key={p.id} className="py-3 flex items-center justify-between gap-4 text-sm">
-                    <span className="font-medium text-white">{p.name}</span>
+                    <span className="font-medium text-white">{trProductName(p)}</span>
                     <div className="flex items-center gap-4">
                       <span className="font-mono text-xs font-semibold text-[#FCA5A5] tabular-nums">
-                        {p.stock} uds.
+                        {p.stock} {t.common.unitsShort}
                       </span>
                       <button
                         type="button"
                         onClick={() => startEditProduct(p)}
                         className="text-xs font-medium text-[#F3D37A] hover:underline cursor-pointer"
                       >
-                        Reponer
+                        {t.admin.restockBtn}
                       </button>
                     </div>
                   </div>
@@ -980,11 +975,11 @@ export const AdminPage: React.FC = () => {
             className="lg:col-span-5 crystal-panel rounded-xl p-6 space-y-4"
           >
             <h2 className="font-serif text-xl font-semibold text-white">
-              {editingProductId ? 'Editar Producto' : 'Nuevo Producto'}
+              {editingProductId ? t.admin.editProductTitle : t.admin.newProductTitle}
             </h2>
 
             <div>
-              <label className="block text-xs font-medium text-white/80 mb-1">Nombre *</label>
+              <label className="block text-xs font-medium text-white/80 mb-1">{t.admin.prodNameLabel}</label>
               <input
                 type="text"
                 required
@@ -997,7 +992,7 @@ export const AdminPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Categoría
+                  {t.admin.prodCatLabel}
                 </label>
                 <select
                   value={prodForm.category_slug}
@@ -1006,13 +1001,13 @@ export const AdminPage: React.FC = () => {
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.slug}>
-                      {c.name}
+                      {trCategory(c)}
                     </option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-white/80 mb-1">Stock</label>
+                <label className="block text-xs font-medium text-white/80 mb-1">{t.admin.prodStockLabel}</label>
                 <input
                   type="number"
                   min={0}
@@ -1027,7 +1022,7 @@ export const AdminPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Precio ({settings.currency_symbol}) *
+                  {t.admin.prodPriceLabel} ({settings.currency_symbol}) *
                 </label>
                 <input
                   type="number"
@@ -1041,12 +1036,12 @@ export const AdminPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Precio Oferta (opcional)
+                  {t.admin.prodSalePriceLabel}
                 </label>
                 <input
                   type="text"
                   inputMode="decimal"
-                  placeholder="Opcional (ej. 35.00)"
+                  placeholder={t.admin.prodSalePricePlaceholder}
                   value={prodForm.sale_price}
                   onChange={(e) => setProdForm({ ...prodForm, sale_price: e.target.value })}
                   className="w-full px-3 py-2 text-sm font-mono crystal-input rounded-md"
@@ -1056,7 +1051,7 @@ export const AdminPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-medium text-white/80 mb-1">
-                Descripción
+                {t.admin.prodDescLabel}
               </label>
               <textarea
                 rows={3}
@@ -1069,7 +1064,7 @@ export const AdminPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Colores (coma)
+                  {t.admin.prodColorsLabel}
                 </label>
                 <input
                   type="text"
@@ -1080,7 +1075,7 @@ export const AdminPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Tamaños (coma)
+                  {t.admin.prodSizesLabel}
                 </label>
                 <input
                   type="text"
@@ -1095,10 +1090,10 @@ export const AdminPage: React.FC = () => {
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-xs font-medium text-white/80">
-                  Imágenes (compresión WebP automática en el navegador)
+                  {t.admin.prodImagesLabel}
                 </label>
                 <span className="text-[11px] font-mono tabular-nums text-white/60">
-                  {prodForm.images.length}/6 fotos
+                  {prodForm.images.length}/6 {t.admin.photosWord}
                 </span>
               </div>
               <label
@@ -1123,10 +1118,10 @@ export const AdminPage: React.FC = () => {
                 <Upload className="w-4 h-4 text-[#F3D37A]" />
                 <span>
                   {uploadingImages
-                    ? 'Optimizando fotos...'
+                    ? t.admin.optimizingPhotos
                     : prodForm.images.length >= 6
-                    ? 'Límite de 6 fotos alcanzado'
-                    : 'Subir una o varias fotos (WebP automático)'}
+                    ? t.admin.photoLimitReached
+                    : t.admin.uploadPhotosCta}
                 </span>
               </label>
 
@@ -1147,8 +1142,8 @@ export const AdminPage: React.FC = () => {
                       {i > 0 && (
                         <button
                           type="button"
-                          title="Usar como portada"
-                          aria-label="Usar como foto principal"
+                          title={t.admin.coverPhotoTitle}
+                          aria-label={t.admin.coverPhotoAria}
                           onClick={() =>
                             setProdForm((prev) => {
                               const next = [...prev.images];
@@ -1163,7 +1158,7 @@ export const AdminPage: React.FC = () => {
                       )}
                       <button
                         type="button"
-                        aria-label="Eliminar imagen"
+                        aria-label={t.admin.removeImgAria}
                         onClick={() =>
                           setProdForm((prev) => ({
                             ...prev,
@@ -1194,7 +1189,7 @@ export const AdminPage: React.FC = () => {
                   onChange={(e) => setProdForm({ ...prodForm, featured: e.target.checked })}
                   className="accent-[#DC2626]"
                 />
-                Destacado
+                {t.admin.featuredCheck}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -1203,7 +1198,7 @@ export const AdminPage: React.FC = () => {
                   onChange={(e) => setProdForm({ ...prodForm, best_seller: e.target.checked })}
                   className="accent-[#DC2626]"
                 />
-                Más vendido
+                {t.admin.bestSellerCheck}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -1212,7 +1207,7 @@ export const AdminPage: React.FC = () => {
                   onChange={(e) => setProdForm({ ...prodForm, flash_deal: e.target.checked })}
                   className="accent-[#DC2626]"
                 />
-                Oferta relámpago
+                {t.admin.flashDealCheck}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -1221,7 +1216,7 @@ export const AdminPage: React.FC = () => {
                   onChange={(e) => setProdForm({ ...prodForm, active: e.target.checked })}
                   className="accent-[#DC2626]"
                 />
-                Activo en tienda
+                {t.admin.activeInStoreCheck}
               </label>
             </div>
 
@@ -1232,12 +1227,12 @@ export const AdminPage: React.FC = () => {
                 className="flex-1 py-2.5 rounded-lg crystal-crimson text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
               >
                 {uploadingImages
-                  ? 'Procesando fotos...'
+                  ? t.admin.processingPhotosBtn
                   : prodBusy
-                  ? 'Guardando...'
+                  ? t.admin.savingBtn
                   : editingProductId
-                  ? 'Actualizar Producto'
-                  : 'Crear Producto'}
+                  ? t.admin.updateProductBtn
+                  : t.admin.createProductBtn}
               </button>
               {editingProductId && (
                 <button
@@ -1245,7 +1240,7 @@ export const AdminPage: React.FC = () => {
                   onClick={resetProductForm}
                   className="px-4 py-2.5 rounded-lg border border-white/20 text-xs font-medium text-white hover:bg-white/10 cursor-pointer"
                 >
-                  Cancelar
+                  {t.common.cancel}
                 </button>
               )}
             </div>
@@ -1257,7 +1252,9 @@ export const AdminPage: React.FC = () => {
               const q = adminProdSearch.trim().toLowerCase();
               const matching = q
                 ? products.filter((p) =>
-                    `${p.name} ${p.slug} ${p.category_slug}`.toLowerCase().includes(q)
+                    `${p.name} ${trProductName(p)} ${p.slug} ${p.category_slug}`
+                      .toLowerCase()
+                      .includes(q)
                   )
                 : products;
               return (
@@ -1268,11 +1265,13 @@ export const AdminPage: React.FC = () => {
                         type="search"
                         value={adminProdSearch}
                         onChange={(e) => setAdminProdSearch(e.target.value)}
-                        placeholder="Buscar en inventario por nombre o categoría..."
+                        placeholder={t.admin.searchInventoryPlaceholder}
                         className="flex-1 px-3 py-2 text-xs crystal-input rounded-md"
                       />
                       <span className="text-xs text-white/65 tabular-nums whitespace-nowrap">
-                        {matching.length} {matching.length === 1 ? 'producto' : 'productos'} en lista
+                        {matching.length}{' '}
+                        {matching.length === 1 ? t.admin.productSingular : t.admin.productPlural}{' '}
+                        {t.admin.inList}
                       </span>
                     </div>
 
@@ -1295,12 +1294,12 @@ export const AdminPage: React.FC = () => {
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-white/20 bg-white/10 text-[11px] font-medium text-white hover:border-[#D4AF37] cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5 text-[#F3D37A]" />
-                        Exportar Catálogo (JSON)
+                        {t.admin.exportJsonBtn}
                       </button>
 
                       <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded border border-white/20 bg-white/10 text-[11px] font-medium text-white hover:border-[#D4AF37] cursor-pointer">
                         <Upload className="w-3.5 h-3.5 text-[#F3D37A]" />
-                        <span>Importar y Fusionar (sin borrar)</span>
+                        <span>{t.admin.importJsonBtn}</span>
                         <input
                           type="file"
                           accept="application/json,.json"
@@ -1315,17 +1314,17 @@ export const AdminPage: React.FC = () => {
                               const text = await file.text();
                               const parsed = JSON.parse(text);
                               if (!Array.isArray(parsed)) {
-                                throw new Error('El archivo debe contener una lista JSON de productos.');
+                                throw new Error(t.admin.jsonInvalidErr);
                               }
                               const res = await importProductsMerge(parsed);
                               setProdMsg(
-                                `Importación completada: ${res.added} agregado(s), ${res.skipped} omitido(s) por ya existir. Tus productos previos se conservaron.`
+                                `${t.admin.jsonImportDone}: ${res.added} ${t.admin.jsonAddedWord}, ${res.skipped} ${t.admin.jsonSkippedWord}.`
                               );
                             } catch (err) {
                               setProdError(
                                 err instanceof Error
                                   ? err.message
-                                  : 'No se pudo importar el archivo JSON.'
+                                  : t.admin.jsonImportErr
                               );
                             }
                           }}
@@ -1341,19 +1340,19 @@ export const AdminPage: React.FC = () => {
                           {p.images[0] && (
                             <img
                               src={sanitizeUrl(p.images[0])}
-                              alt={p.name}
+                              alt={trProductName(p)}
                               loading="lazy"
                               decoding="async"
                               className="w-12 h-12 rounded object-cover bg-black/40 border border-white/15 shrink-0"
                             />
                           )}
                           <div className="min-w-0">
-                            <p className="text-sm font-semibold text-white truncate">{p.name}</p>
+                            <p className="text-sm font-semibold text-white truncate">{trProductName(p)}</p>
                             <p className="text-xs text-white/65 tabular-nums">
                               <span className="text-[#F3D37A]">
                                 {formatMoney(p.sale_price ?? p.price, settings.currency_symbol)}
                               </span>{' '}
-                              · Stock: {p.stock} · {p.active ? 'Activo' : 'Oculto'}
+                              · {t.admin.stockWord} {p.stock} · {p.active ? t.common.active : t.common.hidden}
                             </p>
                           </div>
                         </div>
@@ -1362,7 +1361,7 @@ export const AdminPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => startEditProduct(p)}
-                            aria-label={`Editar ${p.name}`}
+                            aria-label={`${t.admin.editAriaPrefix} ${trProductName(p)}`}
                             className="p-2 rounded hover:bg-white/15 text-white cursor-pointer"
                           >
                             <Edit3 className="w-4 h-4" />
@@ -1376,14 +1375,14 @@ export const AdminPage: React.FC = () => {
                                 onClick={() => handleDeleteProduct(p)}
                                 className="px-2.5 py-1.5 rounded crystal-crimson text-white text-[11px] font-semibold disabled:opacity-40 cursor-pointer"
                               >
-                                {deletingProductId === p.id ? 'Borrando...' : 'Confirmar'}
+                                {deletingProductId === p.id ? t.admin.deletingBtn : t.common.confirm}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
                                 className="px-2 py-1.5 rounded border border-white/20 text-[11px] font-medium text-white hover:bg-white/10 cursor-pointer"
                               >
-                                No
+                                {t.common.no}
                               </button>
                             </div>
                           ) : (
@@ -1391,7 +1390,7 @@ export const AdminPage: React.FC = () => {
                               type="button"
                               disabled={deletingProductId === p.id}
                               onClick={() => setConfirmDeleteId(p.id)}
-                              aria-label={`Eliminar ${p.name}`}
+                              aria-label={`${t.admin.deleteAriaPrefix} ${trProductName(p)}`}
                               className="p-2 rounded hover:bg-[#7F1D1D]/45 text-[#FCA5A5] disabled:opacity-40 cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1413,11 +1412,11 @@ export const AdminPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Categories */}
           <div className="crystal-panel rounded-xl p-6 space-y-4">
-            <h2 className="font-serif text-xl font-semibold text-white">Categorías</h2>
+            <h2 className="font-serif text-xl font-semibold text-white">{t.admin.categoriesTitle}</h2>
             <div className="flex gap-2">
               <input
                 type="text"
-                placeholder="Nombre categoría"
+                placeholder={t.admin.categoryNamePlaceholder}
                 value={catForm.name}
                 onChange={(e) =>
                   setCatForm({
@@ -1443,7 +1442,7 @@ export const AdminPage: React.FC = () => {
                 className="inline-flex items-center gap-1 px-4 py-2 rounded-lg crystal-crimson text-white text-xs font-semibold cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                Agregar
+                {t.admin.addBtn}
               </button>
             </div>
 
@@ -1451,7 +1450,7 @@ export const AdminPage: React.FC = () => {
               {categories.map((cat) => (
                 <div key={cat.id} className="py-2.5 flex items-center justify-between text-sm">
                   <span className="text-white">
-                    {cat.name} <span className="text-xs text-white/55">({cat.slug})</span>
+                    {trCategory(cat)} <span className="text-xs text-white/55">({cat.slug})</span>
                   </span>
                   <button
                     type="button"
@@ -1467,18 +1466,18 @@ export const AdminPage: React.FC = () => {
 
           {/* Banners */}
           <div className="crystal-panel rounded-xl p-6 space-y-4">
-            <h2 className="font-serif text-xl font-semibold text-white">Banners Rotativos</h2>
+            <h2 className="font-serif text-xl font-semibold text-white">{t.admin.bannersTitle}</h2>
             <div className="space-y-3">
               <input
                 type="text"
-                placeholder="Título del banner"
+                placeholder={t.admin.bannerTitlePlaceholder}
                 value={banForm.title}
                 onChange={(e) => setBanForm({ ...banForm, title: e.target.value })}
                 className="w-full px-3 py-2 text-sm crystal-input rounded-md"
               />
               <input
                 type="text"
-                placeholder="Subtítulo"
+                placeholder={t.admin.bannerSubtitlePlaceholder}
                 value={banForm.subtitle}
                 onChange={(e) => setBanForm({ ...banForm, subtitle: e.target.value })}
                 className="w-full px-3 py-2 text-sm crystal-input rounded-md"
@@ -1497,13 +1496,13 @@ export const AdminPage: React.FC = () => {
                       setBanForm((prev) => ({ ...prev, image_url: res.pathOrUrl }));
                     } catch (err) {
                       setProdError(
-                        err instanceof Error ? err.message : 'No se pudo optimizar la imagen del banner.'
+                        err instanceof Error ? err.message : t.admin.bannerImgErr
                       );
                     }
                   }}
                 />
                 <Upload className="w-4 h-4 text-[#F3D37A]" />
-                <span>{banForm.image_url ? 'Imagen WebP lista' : 'Subir imagen banner WebP'}</span>
+                <span>{banForm.image_url ? t.admin.bannerImgReady : t.admin.bannerImgUpload}</span>
               </label>
               <button
                 type="button"
@@ -1522,7 +1521,7 @@ export const AdminPage: React.FC = () => {
                 }}
                 className="w-full py-2.5 rounded-lg crystal-crimson text-white text-xs font-semibold cursor-pointer"
               >
-                Guardar Banner
+                {t.admin.saveBannerBtn}
               </button>
             </div>
 
@@ -1555,7 +1554,7 @@ export const AdminPage: React.FC = () => {
               type="search"
               value={orderSearch}
               onChange={(e) => setOrderSearch(e.target.value)}
-              placeholder="Buscar por código YZ, nombre o teléfono..."
+              placeholder={t.admin.searchOrdersPlaceholder}
               className="w-full sm:max-w-sm px-3 py-2 text-sm crystal-input rounded-md"
             />
             <select
@@ -1563,10 +1562,10 @@ export const AdminPage: React.FC = () => {
               onChange={(e) => setOrderStatusFilter(e.target.value as 'all' | OrderStatus)}
               className="px-3 py-2 text-xs font-medium crystal-input rounded-md"
             >
-              <option value="all">Todos los estados</option>
+              <option value="all">{t.admin.allStatuses}</option>
               {ORDER_STATUSES.map((st) => (
                 <option key={st} value={st}>
-                  {st}
+                  {trOrderStatus(st)}
                 </option>
               ))}
             </select>
@@ -1588,11 +1587,11 @@ export const AdminPage: React.FC = () => {
                           {ord.order_code}
                         </span>
                         <span className="text-xs text-white/60">
-                          {new Date(ord.created_at).toLocaleString('es-VE')}
+                          {new Date(ord.created_at).toLocaleString(dateLocale)}
                         </span>
                         <span className="text-xs font-medium text-[#F3D37A]">
-                          Socio: <span className="font-mono">{ord.partner_code || settings.partner_code}</span> ·{' '}
-                          {ord.order_source || 'Web Oficial'}
+                          {t.common.partnerLabel}: <span className="font-mono">{ord.partner_code || settings.partner_code}</span> ·{' '}
+                          {ord.order_source || t.common.officialWeb}
                         </span>
                       </div>
                       <p className="text-sm font-medium text-white mt-1">
@@ -1602,12 +1601,12 @@ export const AdminPage: React.FC = () => {
                       <p className="text-xs text-white/65">{ord.customer_address}</p>
                       {ord.payment_method_label && (
                         <p className="text-xs text-white/75 mt-1">
-                          Pago: <strong className="text-white">{ord.payment_method_label}</strong>
+                          {t.cart.paymentMethodLabel}: <strong className="text-white">{ord.payment_method_label}</strong>
                           {ord.payment_reference ? (
-                            <> · Ref: <span className="font-mono text-[#F3D37A]">{ord.payment_reference}</span></>
+                            <> · {t.admin.refShort} <span className="font-mono text-[#F3D37A]">{ord.payment_reference}</span></>
                           ) : null}
                           {ord.total_ves ? (
-                            <> · <span className="font-mono text-[#F3D37A]">Bs. {ord.total_ves.toLocaleString('es-VE', { minimumFractionDigits: 2 })}</span></>
+                            <> · <span className="font-mono text-[#F3D37A]">Bs. {ord.total_ves.toLocaleString(dateLocale, { minimumFractionDigits: 2 })}</span></>
                           ) : null}
                         </p>
                       )}
@@ -1625,12 +1624,12 @@ export const AdminPage: React.FC = () => {
                           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white/10 border border-white/20 text-xs font-semibold text-white hover:border-[#D4AF37] cursor-pointer"
                         >
                           <FileText className="w-3.5 h-3.5 text-[#F3D37A]" />
-                          Ver Factura
+                          {t.admin.viewInvoiceBtn}
                         </button>
                       )}
 
                       <select
-                        aria-label={`Estado de pedido ${ord.order_code}`}
+                        aria-label={`${t.admin.orderPrefix} ${ord.order_code}`}
                         value={ord.status}
                         onChange={(e) =>
                           updateOrderStatus(ord.id, e.target.value as OrderStatus, noteVal)
@@ -1639,7 +1638,7 @@ export const AdminPage: React.FC = () => {
                       >
                         {ORDER_STATUSES.map((st) => (
                           <option key={st} value={st}>
-                            {st}
+                            {trOrderStatus(st)}
                           </option>
                         ))}
                       </select>
@@ -1647,14 +1646,14 @@ export const AdminPage: React.FC = () => {
                       <a
                         href={buildCustomerWhatsAppUrl(
                           ord.customer_phone,
-                          `Hola ${ord.customer_name}, te escribimos de ${settings.store_name} sobre tu pedido ${ord.order_code} (estado: ${ord.status}).`
+                          `${t.whatsapp.greetingPrefix} ${ord.customer_name}, ${settings.store_name} · ${t.admin.orderPrefix} ${ord.order_code} (${trOrderStatus(ord.status)}).`
                         )}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-emerald-700/85 border border-emerald-400/50 text-white text-xs font-semibold hover:bg-emerald-700"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        Escribir al cliente por WhatsApp
+                        {t.admin.writeWhatsappClient}
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
@@ -1665,7 +1664,7 @@ export const AdminPage: React.FC = () => {
                       type="text"
                       value={noteVal}
                       onChange={(e) => setDraftNotes({ ...draftNotes, [ord.id]: e.target.value })}
-                      placeholder="Notas internas del pedido (guía de envío, repartidor, etc.)"
+                      placeholder={t.admin.internalNotePlaceholder}
                       className="flex-1 px-3 py-1.5 text-xs crystal-input rounded"
                     />
                     <button
@@ -1673,7 +1672,7 @@ export const AdminPage: React.FC = () => {
                       onClick={() => updateOrderStatus(ord.id, ord.status, noteVal)}
                       className="px-3.5 py-1.5 rounded crystal-gold text-xs font-semibold cursor-pointer"
                     >
-                      Guardar Nota
+                      {t.admin.saveNoteBtn}
                     </button>
                   </div>
                 </div>
@@ -1688,13 +1687,13 @@ export const AdminPage: React.FC = () => {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Facturas Digitales Emitidas</p>
+              <p className="text-xs text-white/65">{t.admin.issuedInvoicesKpi}</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-white mt-1">
                 {activeInvoices.length}
               </p>
             </div>
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Total Facturado ({settings.currency_symbol} / Bs. BCV)</p>
+              <p className="text-xs text-white/65">{t.admin.totalInvoicedKpi} ({settings.currency_symbol} / Bs. {t.admin.bcvShortTag})</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-emerald-300 mt-1">
                 {formatMoney(totalInvoicedUsd, settings.currency_symbol)}
               </p>
@@ -1703,7 +1702,7 @@ export const AdminPage: React.FC = () => {
               </p>
             </div>
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Débito Fiscal IVA ({settings.iva_percent}%)</p>
+              <p className="text-xs text-white/65">{t.admin.fiscalDebitKpi} ({settings.iva_percent}%)</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-[#F3D37A] mt-1">
                 {formatMoney(totalIvaUsd, settings.currency_symbol)}
               </p>
@@ -1718,7 +1717,7 @@ export const AdminPage: React.FC = () => {
               type="search"
               value={invoiceSearch}
               onChange={(e) => setInvoiceSearch(e.target.value)}
-              placeholder="Buscar por N° Factura, Control, CI/RIF, cliente o método..."
+              placeholder={t.admin.searchInvoicesPlaceholder}
               className="w-full sm:max-w-sm px-3 py-2 text-sm crystal-input rounded-md"
             />
             <button
@@ -1727,7 +1726,7 @@ export const AdminPage: React.FC = () => {
               className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg crystal-crimson text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-4 h-4" />
-              Exportar Libro Ventas CSV
+              {t.admin.exportCsvBookBtn}
             </button>
           </div>
 
@@ -1735,7 +1734,7 @@ export const AdminPage: React.FC = () => {
             <div className="crystal-panel rounded-xl p-10 text-center space-y-2">
               <FileText className="w-8 h-8 text-white/30 mx-auto" />
               <p className="text-sm text-white/65">
-                No se encontraron facturas digitales registradas.
+                {t.admin.noInvoicesFound}
               </p>
             </div>
           ) : (
@@ -1748,23 +1747,23 @@ export const AdminPage: React.FC = () => {
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-3">
                       <span className="font-mono text-sm font-bold text-white">
-                        Factura N° {inv.invoice_number}
+                        {t.admin.invoicePrefix} {inv.invoice_number}
                       </span>
                       <span className="font-mono text-xs text-[#FCA5A5]">
-                        Ctrl {inv.control_number}
+                        {t.admin.ctrlPrefix} {inv.control_number}
                       </span>
                       <span className="font-mono text-xs text-white/60">
-                        Pedido {inv.order_code}
+                        {t.admin.orderPrefix} {inv.order_code}
                       </span>
                     </div>
                     <p className="text-sm font-medium text-white">
                       {inv.customer_name} ·{' '}
-                      <span className="font-mono text-xs text-white/80">{inv.customer_document || 'Sin RIF/CI'}</span>
+                      <span className="font-mono text-xs text-white/80">{inv.customer_document || t.admin.noRifLabel}</span>
                     </p>
                     <p className="text-xs text-white/65">
                       {inv.payment_method_label}
-                      {inv.payment_reference ? ` · Ref. ${inv.payment_reference}` : ''} · Emitida:{' '}
-                      {new Date(inv.issued_at).toLocaleString('es-VE')}
+                      {inv.payment_reference ? ` · ${t.admin.refShort} ${inv.payment_reference}` : ''} · {t.admin.issuedWord}{' '}
+                      {new Date(inv.issued_at).toLocaleString(dateLocale)}
                     </p>
                   </div>
 
@@ -1774,12 +1773,12 @@ export const AdminPage: React.FC = () => {
                         {formatMoney(inv.total_usd, settings.currency_symbol)}
                       </p>
                       <p className="font-mono text-xs tabular-nums text-[#F3D37A]">
-                        {formatVes(inv.total_usd, inv.bcv_rate)} (BCV)
+                        {formatVes(inv.total_usd, inv.bcv_rate)} ({t.admin.bcvShortTag})
                       </p>
                     </div>
 
                     <select
-                      aria-label={`Estado factura ${inv.invoice_number}`}
+                      aria-label={`${t.admin.invoicePrefix} ${inv.invoice_number}`}
                       value={inv.status}
                       onChange={(e) =>
                         updateInvoiceStatus(inv.id, e.target.value as InvoiceStatus)
@@ -1788,7 +1787,7 @@ export const AdminPage: React.FC = () => {
                     >
                       {INVOICE_STATUSES.map((st) => (
                         <option key={st} value={st}>
-                          {st}
+                          {trInvoiceStatus(st)}
                         </option>
                       ))}
                     </select>
@@ -1799,7 +1798,7 @@ export const AdminPage: React.FC = () => {
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md crystal-crimson text-white text-xs font-semibold cursor-pointer"
                     >
                       <FileText className="w-3.5 h-3.5 text-[#F3D37A]" />
-                      Ver / PDF
+                      {t.admin.viewPdfBtn}
                     </button>
                   </div>
                 </div>
@@ -1814,19 +1813,19 @@ export const AdminPage: React.FC = () => {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Transacciones Completadas</p>
+              <p className="text-xs text-white/65">{t.admin.completedTxnsKpi}</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-white mt-1">
                 {transactions.length}
               </p>
             </div>
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Ingresos Completados</p>
+              <p className="text-xs text-white/65">{t.admin.completedRevenueKpi}</p>
               <p className="font-mono text-2xl font-bold tabular-nums text-emerald-300 mt-1">
                 {formatMoney(completedRevenue, settings.currency_symbol)}
               </p>
             </div>
             <div className="crystal-card rounded-xl p-5">
-              <p className="text-xs text-white/65">Código de Socio Activo</p>
+              <p className="text-xs text-white/65">{t.admin.activePartnerCodeKpi}</p>
               <p className="font-mono text-xl font-bold text-[#F3D37A] mt-1">
                 {settings.partner_code}
               </p>
@@ -1838,7 +1837,7 @@ export const AdminPage: React.FC = () => {
               type="search"
               value={txnSearch}
               onChange={(e) => setTxnSearch(e.target.value)}
-              placeholder="Buscar por TXN, código YZ, cliente o socio..."
+              placeholder={t.admin.searchTxnPlaceholder}
               className="w-full sm:max-w-sm px-3 py-2 text-sm crystal-input rounded-md"
             />
             <button
@@ -1847,7 +1846,7 @@ export const AdminPage: React.FC = () => {
               className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg crystal-crimson text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-4 h-4" />
-              Exportar Historial CSV
+              {t.admin.exportTxnCsvBtn}
             </button>
           </div>
 
@@ -1855,8 +1854,7 @@ export const AdminPage: React.FC = () => {
             <div className="crystal-panel rounded-xl p-10 text-center space-y-2">
               <CheckCircle2 className="w-8 h-8 text-white/30 mx-auto" />
               <p className="text-sm text-white/65">
-                No hay transacciones completadas registradas con ese criterio. Cuando marques un pedido como{' '}
-                <strong className="text-white">Entregado</strong> se registrará aquí automáticamente.
+                {t.admin.noTxnsNote}
               </p>
             </div>
           ) : (
@@ -1872,17 +1870,17 @@ export const AdminPage: React.FC = () => {
                         {txn.transaction_ref}
                       </span>
                       <span className="font-mono text-xs text-white/65">
-                        Pedido {txn.order_code}
+                        {t.admin.orderPrefix} {txn.order_code}
                       </span>
                       <span className="text-xs font-medium text-[#F3D37A]">
-                        Socio: <span className="font-mono">{txn.partner_code}</span> · {txn.order_source}
+                        {t.common.partnerLabel}: <span className="font-mono">{txn.partner_code}</span> · {txn.order_source}
                       </span>
                     </div>
                     <p className="text-sm font-medium text-white">
                       {txn.customer_name} · {txn.customer_phone}
                     </p>
                     <p className="text-xs text-white/65 truncate">
-                      {txn.items.map((i) => `${i.quantity}x ${i.name}`).join(', ')}
+                      {txn.items.map((i) => `${i.quantity}x ${trOrderItemName(i)}`).join(', ')}
                     </p>
                   </div>
 
@@ -1891,7 +1889,7 @@ export const AdminPage: React.FC = () => {
                       {formatMoney(txn.total, settings.currency_symbol)}
                     </p>
                     <p className="text-xs text-white/60">
-                      Completada: {new Date(txn.completed_at).toLocaleString('es-VE')}
+                      {t.admin.completedWord} {new Date(txn.completed_at).toLocaleString(dateLocale)}
                     </p>
                   </div>
                 </div>
@@ -1912,25 +1910,25 @@ export const AdminPage: React.FC = () => {
             setCfgSaved('');
             try {
               await saveSettings(cfgForm);
-              setCfgSaved('Configuración guardada y aplicada en toda la tienda.');
+              setCfgSaved(t.admin.cfgSavedMsg);
             } catch (err) {
               setCfgSaved(
                 err instanceof Error
-                  ? `Error: ${err.message}`
-                  : 'No se pudo guardar la configuración.'
+                  ? err.message
+                  : t.admin.cfgSaveErr
               );
             }
           }}
           className="crystal-panel rounded-xl p-6 sm:p-8 space-y-6 max-w-4xl"
         >
           <h2 className="font-serif text-2xl font-semibold text-white">
-            Configuración General de la Tienda
+            {t.admin.configTitle}
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-white/80 mb-1">
-                Nombre de la tienda
+                {t.admin.storeNameLabel}
               </label>
               <input
                 type="text"
@@ -1942,7 +1940,7 @@ export const AdminPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-medium text-white/80 mb-1">
-                WhatsApp de la tienda (código país + número)
+                {t.admin.storeWhatsappLabel}
               </label>
               <input
                 type="text"
@@ -1954,7 +1952,7 @@ export const AdminPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-medium text-white/80 mb-1">
-                Código de Socio (Referencia de órdenes web)
+                {t.admin.partnerCodeFieldLabel}
               </label>
               <input
                 type="text"
@@ -1965,7 +1963,7 @@ export const AdminPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-white/80 mb-1">Moneda</label>
+              <label className="block text-xs font-medium text-white/80 mb-1">{t.admin.currencyFieldLabel}</label>
               <input
                 type="text"
                 value={cfgForm.currency_symbol}
@@ -1976,7 +1974,7 @@ export const AdminPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-medium text-white/80 mb-1">
-                Logo (URL o subir WebP)
+                {t.admin.logoFieldLabel}
               </label>
               <div className="flex gap-2">
                 <input
@@ -2004,7 +2002,7 @@ export const AdminPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-medium text-white/80 mb-1">
-                Costo de envío ({cfgForm.currency_symbol})
+                {t.admin.shippingCostLabel} ({cfgForm.currency_symbol})
               </label>
               <input
                 type="number"
@@ -2028,13 +2026,13 @@ export const AdminPage: React.FC = () => {
                   }
                   className="accent-[#DC2626]"
                 />
-                <span>Habilitar promoción de envío gratis en el carrito</span>
+                <span>{t.admin.enableFreeShipping}</span>
               </label>
 
               {cfgForm.free_shipping_enabled ? (
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Monto mínimo para envío gratis ({cfgForm.currency_symbol})
+                    {t.admin.minFreeShippingLabel} ({cfgForm.currency_symbol})
                   </label>
                   <input
                     type="number"
@@ -2050,14 +2048,12 @@ export const AdminPage: React.FC = () => {
                     className="w-full sm:w-64 px-3 py-2 text-sm font-mono crystal-input rounded-md"
                   />
                   <p className="text-[11px] text-white/60 mt-1">
-                    Deja en 0 para aplicar envío gratis en todos los pedidos, o indica un monto
-                    mínimo de compra.
+                    {t.admin.minFreeShippingHint}
                   </p>
                 </div>
               ) : (
                 <p className="text-xs text-white/60">
-                  Desactivado por defecto: el carrito cobrará el costo de envío configurado arriba y
-                  no mostrará promoción de envío gratis.
+                  {t.admin.freeShippingOffHint}
                 </p>
               )}
             </div>
@@ -2070,10 +2066,10 @@ export const AdminPage: React.FC = () => {
                 <MapPin className="w-5 h-5 text-[#F3D37A]" />
                 <div>
                   <h3 className="font-serif text-lg font-semibold text-white">
-                    Sede de la Tienda en Google Maps
+                    {t.admin.mapsSectionTitle}
                   </h3>
                   <p className="text-xs text-white/65">
-                    Usa tu ubicación actual o toca el mapa para fijar automáticamente la dirección y el pin de la tienda.
+                    {t.admin.mapsSectionDesc}
                   </p>
                 </div>
               </div>
@@ -2084,7 +2080,7 @@ export const AdminPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D4AF37]/60 bg-black/40 text-xs font-semibold text-[#F3D37A] hover:bg-white/10 disabled:opacity-60 cursor-pointer"
               >
                 <LocateFixed className={`w-3.5 h-3.5 text-[#F3D37A] ${locatingStore ? 'animate-pulse' : ''}`} />
-                <span>{locatingStore ? 'Obteniendo ubicación...' : 'Usar mi ubicación actual'}</span>
+                <span>{locatingStore ? t.admin.gettingLocation : t.admin.useCurrentLocation}</span>
               </button>
             </div>
 
@@ -2110,7 +2106,7 @@ export const AdminPage: React.FC = () => {
 
             <div>
               <label className="block text-xs font-medium text-white/80 mb-1">
-                Dirección física visible
+                {t.admin.physicalAddressLabel}
               </label>
               <input
                 type="text"
@@ -2122,7 +2118,7 @@ export const AdminPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-medium text-white/80 mb-1">Latitud</label>
+                <label className="block text-xs font-medium text-white/80 mb-1">{t.admin.latLabel}</label>
                 <input
                   type="number"
                   step="0.000001"
@@ -2134,7 +2130,7 @@ export const AdminPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-white/80 mb-1">Longitud</label>
+                <label className="block text-xs font-medium text-white/80 mb-1">{t.admin.lngLabel}</label>
                 <input
                   type="number"
                   step="0.000001"
@@ -2146,7 +2142,7 @@ export const AdminPage: React.FC = () => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-white/80 mb-1">Horario</label>
+                <label className="block text-xs font-medium text-white/80 mb-1">{t.admin.hoursLabel}</label>
                 <input
                   type="text"
                   value={cfgForm.store_hours}
@@ -2163,7 +2159,7 @@ export const AdminPage: React.FC = () => {
               <div className="flex items-center gap-2">
                 <FileText className="w-5 h-5 text-[#F3D37A]" />
                 <h3 className="font-serif text-lg font-semibold text-white">
-                  Facturación SENIAT (Venezuela) & Tasas BCV / Binance
+                  {t.admin.fiscalSectionTitle}
                 </h3>
               </div>
               <button
@@ -2181,14 +2177,14 @@ export const AdminPage: React.FC = () => {
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D4AF37]/60 bg-white/10 text-xs font-medium text-[#F3D37A] hover:bg-white/15 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${ratesLoading ? 'animate-spin' : ''}`} />
-                Sincronizar BCV & Binance Ahora
+                {t.admin.syncRatesNow}
               </button>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Razón Social Emisor (SENIAT)
+                  {t.admin.issuerRazonSocialLabel}
                 </label>
                 <input
                   type="text"
@@ -2201,7 +2197,7 @@ export const AdminPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  RIF Fiscal
+                  {t.admin.fiscalRifLabel}
                 </label>
                 <input
                   type="text"
@@ -2212,7 +2208,7 @@ export const AdminPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Alícuota IVA (%)
+                  {t.admin.ivaPercentLabel}
                 </label>
                 <input
                   type="number"
@@ -2226,7 +2222,7 @@ export const AdminPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  IGTF Divisas (%)
+                  {t.admin.igtfPercentLabel}
                 </label>
                 <input
                   type="number"
@@ -2240,7 +2236,7 @@ export const AdminPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Tasa Oficial BCV (Bs. / USD)
+                  {t.admin.bcvRateInputLabel}
                 </label>
                 <input
                   type="number"
@@ -2252,7 +2248,7 @@ export const AdminPage: React.FC = () => {
               </div>
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Cotización Binance USDT (Bs. / USDT)
+                  {t.admin.binanceRateInputLabel}
                 </label>
                 <input
                   type="number"
@@ -2276,7 +2272,7 @@ export const AdminPage: React.FC = () => {
                   }
                   className="accent-[#DC2626]"
                 />
-                Actualizar automáticamente a diario BCV Oficial y Binance P2P USDT
+                {t.admin.autoUpdateRatesCheck}
               </label>
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -2285,7 +2281,7 @@ export const AdminPage: React.FC = () => {
                   onChange={(e) => setCfgForm({ ...cfgForm, enable_igtf: e.target.checked })}
                   className="accent-[#DC2626]"
                 />
-                Aplicar IGTF ({cfgForm.igtf_percent}%) en pagos en divisas (Zelle / Efectivo USD)
+                {t.admin.applyIgtfCheck} ({cfgForm.igtf_percent}%) {t.admin.applyIgtfSuffix}
               </label>
             </div>
           </div>
@@ -2294,18 +2290,17 @@ export const AdminPage: React.FC = () => {
           <div className="pt-5 border-t border-white/15 space-y-4">
             <div>
               <h3 className="font-serif text-lg font-semibold text-white">
-                Métodos de Pago Manuales (Checkout)
+                {t.admin.paymentsTitle}
               </h3>
               <p className="text-xs text-white/65 mt-0.5">
-                Agrega manualmente los métodos de pago disponibles en tu tienda para que el cliente
-                pueda elegirlos al realizar su pedido.
+                {t.admin.paymentsDesc}
               </p>
             </div>
 
             {/* Formulario para agregar nuevo método de pago */}
             <div className="p-4 rounded-xl border border-[#D4AF37]/40 bg-black/35 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#F3D37A]">
-                Agregar nuevo método de pago
+                {t.admin.addPaymentTitle}
               </p>
 
               {pmError && (
@@ -2317,7 +2312,7 @@ export const AdminPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Nombre del método *
+                    {t.admin.paymentNameLabel}
                   </label>
                   <input
                     type="text"
@@ -2326,14 +2321,14 @@ export const AdminPage: React.FC = () => {
                       setPmError('');
                       setNewPayment({ ...newPayment, name: e.target.value });
                     }}
-                    placeholder="Ej. Pago Móvil Banesco, Zelle, Binance Pay USDT..."
+                    placeholder={t.admin.paymentNamePlaceholder}
                     className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Moneda / Tasa de referencia
+                    {t.admin.paymentCurrencyLabel}
                   </label>
                   <select
                     value={newPayment.currency_mode}
@@ -2345,22 +2340,22 @@ export const AdminPage: React.FC = () => {
                     }
                     className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   >
-                    <option value="VES_BCV">Bolívares (Tasa Oficial BCV)</option>
-                    <option value="USDT_BINANCE">Binance Pay / USDT</option>
-                    <option value="USD">Divisas (USD / Zelle / Efectivo)</option>
+                    <option value="VES_BCV">{trPaymentMode('VES_BCV')}</option>
+                    <option value="USDT_BINANCE">{trPaymentMode('USDT_BINANCE')}</option>
+                    <option value="USD">{trPaymentMode('USD')}</option>
                   </select>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Datos o instrucciones para el cliente
+                  {t.admin.paymentDetailsLabel}
                 </label>
                 <input
                   type="text"
                   value={newPayment.details}
                   onChange={(e) => setNewPayment({ ...newPayment, details: e.target.value })}
-                  placeholder="Ej. Banco 0134 · Tlf: 0424-5088648 · RIF: J-50482910-3 / Correo Zelle / Pay ID..."
+                  placeholder={t.admin.paymentDetailsPlaceholder}
                   className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                 />
               </div>
@@ -2376,7 +2371,7 @@ export const AdminPage: React.FC = () => {
                       }
                       className="accent-[#DC2626]"
                     />
-                    <span>Activo en el carrito</span>
+                    <span>{t.admin.activeInCartCheck}</span>
                   </label>
                   <label className="flex items-center gap-2 cursor-pointer">
                     <input
@@ -2387,7 +2382,7 @@ export const AdminPage: React.FC = () => {
                       }
                       className="accent-[#DC2626]"
                     />
-                    <span>Aplica IGTF ({cfgForm.igtf_percent}%)</span>
+                    <span>{t.admin.appliesIgtfCheck} ({cfgForm.igtf_percent}%)</span>
                   </label>
                 </div>
 
@@ -2398,7 +2393,7 @@ export const AdminPage: React.FC = () => {
                     setCfgSaved('');
                     const trimmedName = newPayment.name.trim();
                     if (!trimmedName) {
-                      setPmError('Escribe el nombre del método de pago antes de agregarlo.');
+                      setPmError(t.admin.pmNameRequiredErr);
                       return;
                     }
                     const created: PaymentMethodConfig = {
@@ -2423,19 +2418,19 @@ export const AdminPage: React.FC = () => {
                     });
                     try {
                       await saveSettings(nextSettings);
-                      setCfgSaved(`Método "${created.name}" agregado y publicado en el carrito.`);
+                      setCfgSaved(`${created.name} · ${t.admin.pmAddedMsg}`);
                     } catch (err) {
                       setPmError(
                         err instanceof Error
                           ? err.message
-                          : 'No se pudo guardar el método de pago.'
+                          : t.admin.pmSaveErr
                       );
                     }
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg crystal-crimson text-white text-xs font-semibold transition-all cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Agregar Método de Pago
+                  {t.admin.addPaymentBtn}
                 </button>
               </div>
             </div>
@@ -2443,8 +2438,7 @@ export const AdminPage: React.FC = () => {
             {/* Lista de métodos agregados */}
             {cfgForm.payment_methods.length === 0 ? (
               <div className="p-4 rounded-xl border border-dashed border-white/20 text-center text-xs text-white/60">
-                Aún no has agregado métodos de pago. Crea el primero arriba para que los clientes
-                puedan seleccionarlo en el carrito.
+                {t.admin.noPaymentsMsg}
               </div>
             ) : (
               <div className="space-y-3">
@@ -2458,7 +2452,7 @@ export const AdminPage: React.FC = () => {
                         <input
                           type="checkbox"
                           checked={pm.active}
-                          aria-label={`Activar ${pm.name}`}
+                          aria-label={pm.name}
                           onChange={(e) => {
                             const next = [...cfgForm.payment_methods];
                             next[idx] = { ...pm, active: e.target.checked };
@@ -2474,7 +2468,7 @@ export const AdminPage: React.FC = () => {
                             next[idx] = { ...pm, name: e.target.value };
                             setCfgForm({ ...cfgForm, payment_methods: next });
                           }}
-                          placeholder="Nombre del método"
+                          placeholder={t.admin.paymentNameLabel}
                           className="flex-1 min-w-[180px] px-2.5 py-1 text-xs font-semibold crystal-input rounded"
                         />
                         <select
@@ -2489,9 +2483,9 @@ export const AdminPage: React.FC = () => {
                           }}
                           className="px-2 py-1 text-[11px] crystal-input rounded"
                         >
-                          <option value="VES_BCV">Bs. BCV</option>
-                          <option value="USDT_BINANCE">Binance USDT</option>
-                          <option value="USD">Divisas USD</option>
+                          <option value="VES_BCV">{trPaymentMode('VES_BCV')}</option>
+                          <option value="USDT_BINANCE">{trPaymentMode('USDT_BINANCE')}</option>
+                          <option value="USD">{trPaymentMode('USD')}</option>
                         </select>
                       </div>
 
@@ -2507,7 +2501,7 @@ export const AdminPage: React.FC = () => {
                             }}
                             className="accent-[#DC2626]"
                           />
-                          Aplica IGTF
+                          {t.admin.appliesIgtfCheck}
                         </label>
                         <button
                           type="button"
@@ -2522,16 +2516,16 @@ export const AdminPage: React.FC = () => {
                             setCfgForm(nextSettings);
                             try {
                               await saveSettings(nextSettings);
-                              setCfgSaved(`Método "${pm.name}" eliminado.`);
+                              setCfgSaved(`${pm.name} · ${t.admin.pmDeletedMsg}`);
                             } catch (err) {
                               setPmError(
                                 err instanceof Error
                                   ? err.message
-                                  : 'No se pudo eliminar el método de pago.'
+                                  : t.admin.pmDeleteErr
                               );
                             }
                           }}
-                          aria-label={`Eliminar ${pm.name}`}
+                          aria-label={`${t.admin.deleteAriaPrefix} ${pm.name}`}
                           className="p-1.5 rounded border border-white/15 text-[#FCA5A5] hover:bg-[#7F1D1D]/45 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2547,7 +2541,7 @@ export const AdminPage: React.FC = () => {
                         next[idx] = { ...pm, details: e.target.value };
                         setCfgForm({ ...cfgForm, payment_methods: next });
                       }}
-                      placeholder="Datos bancarios, correo Zelle, Pay ID Binance o instrucciones..."
+                      placeholder={t.admin.pmDetailsPlaceholder}
                       className="w-full px-3 py-1.5 text-xs crystal-input rounded"
                     />
                   </div>
@@ -2562,10 +2556,10 @@ export const AdminPage: React.FC = () => {
               <Share2 className="w-5 h-5 text-[#F3D37A]" />
               <div>
                 <h3 className="font-serif text-lg font-semibold text-white">
-                  Redes Sociales y Comunidad (Seguir y Unirse)
+                  {t.admin.socialsTitle}
                 </h3>
                 <p className="text-xs text-white/65 mt-0.5">
-                  Agrega manualmente con URL tus redes sociales, grupos o canales para que las personas se unan y sigan la tienda desde la web.
+                  {t.admin.socialsDesc}
                 </p>
               </div>
             </div>
@@ -2573,7 +2567,7 @@ export const AdminPage: React.FC = () => {
             {/* Formulario para agregar nueva red social */}
             <div className="p-4 rounded-xl border border-[#D4AF37]/40 bg-black/35 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#F3D37A]">
-                Agregar red social o comunidad por URL
+                {t.admin.addSocialTitle}
               </p>
 
               {socialError && (
@@ -2585,7 +2579,7 @@ export const AdminPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Plataforma / Red *
+                    {t.admin.socialPlatformLabel}
                   </label>
                   <select
                     value={newSocial.platform}
@@ -2600,7 +2594,7 @@ export const AdminPage: React.FC = () => {
                   >
                     {SOCIAL_PLATFORM_OPTIONS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
-                        {opt.label}
+                        {trSocialLabel(opt.id, opt.label)}
                       </option>
                     ))}
                   </select>
@@ -2608,7 +2602,7 @@ export const AdminPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Nombre visible (botón)
+                    {t.admin.socialLabelLabel}
                   </label>
                   <input
                     type="text"
@@ -2617,7 +2611,7 @@ export const AdminPage: React.FC = () => {
                       setSocialError('');
                       setNewSocial({ ...newSocial, label: e.target.value });
                     }}
-                    placeholder={`Ej. ${getSocialPlatformMeta(newSocial.platform).defaultTitle}`}
+                    placeholder={getSocialPlatformMeta(newSocial.platform).defaultTitle}
                     className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   />
                 </div>
@@ -2626,7 +2620,7 @@ export const AdminPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    URL completa de la red o grupo *
+                    {t.admin.socialUrlLabel}
                   </label>
                   <input
                     type="text"
@@ -2648,13 +2642,13 @@ export const AdminPage: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Usuario o invitación (opcional)
+                    {t.admin.socialHandleLabel}
                   </label>
                   <input
                     type="text"
                     value={newSocial.handle}
                     onChange={(e) => setNewSocial({ ...newSocial, handle: e.target.value })}
-                    placeholder="Ej. @yunzan.ve o VIP"
+                    placeholder={t.admin.socialHandlePlaceholder}
                     className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   />
                 </div>
@@ -2670,7 +2664,7 @@ export const AdminPage: React.FC = () => {
                     }
                     className="accent-[#DC2626]"
                   />
-                  <span>Visible en la tienda</span>
+                  <span>{t.admin.visibleInStoreCheck}</span>
                 </label>
 
                 <button
@@ -2681,7 +2675,7 @@ export const AdminPage: React.FC = () => {
                     const checked = sanitizeExternalSocialUrl(newSocial.url);
                     if (!checked.url) {
                       setSocialError(
-                        checked.error || 'Ingresa una URL válida que comience por https://'
+                        checked.error || t.admin.socialUrlErr
                       );
                       return;
                     }
@@ -2689,7 +2683,7 @@ export const AdminPage: React.FC = () => {
                       ? cfgForm.social_links
                       : [];
                     if (currentLinks.length >= 15) {
-                      setSocialError('Has alcanzado el máximo de 15 enlaces sociales activos.');
+                      setSocialError(t.admin.socialMaxErr);
                       return;
                     }
                     const meta = getSocialPlatformMeta(newSocial.platform);
@@ -2717,20 +2711,20 @@ export const AdminPage: React.FC = () => {
                     });
                     try {
                       await saveSettings(nextSettings);
-                      setCfgSaved(`Red "${created.label}" agregada y publicada en la tienda.`);
+                      setCfgSaved(`${created.label} · ${t.admin.socialAddedMsg}`);
                     } catch (err) {
                       setCfgForm(cfgForm);
                       setSocialError(
                         err instanceof Error
                           ? err.message
-                          : 'No se pudo guardar el enlace de red social.'
+                          : t.admin.socialSaveErr
                       );
                     }
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg crystal-crimson text-white text-xs font-semibold transition-all cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Agregar Red Social
+                  {t.admin.addSocialBtn}
                 </button>
               </div>
             </div>
@@ -2738,7 +2732,7 @@ export const AdminPage: React.FC = () => {
             {/* Lista de redes sociales configuradas */}
             {(cfgForm.social_links || []).length === 0 ? (
               <div className="p-4 rounded-xl border border-dashed border-white/20 text-center text-xs text-white/60">
-                Aún no has agregado redes sociales. Pega la URL de tu Instagram, TikTok, Telegram o grupo arriba para que tus clientes puedan seguirte y unirse.
+                {t.admin.noSocialsMsg}
               </div>
             ) : (
               <div className="space-y-3">
@@ -2752,7 +2746,7 @@ export const AdminPage: React.FC = () => {
                         <input
                           type="checkbox"
                           checked={soc.active}
-                          aria-label={`Mostrar ${soc.label}`}
+                          aria-label={soc.label}
                           onChange={(e) => {
                             const next = [...(cfgForm.social_links || [])];
                             next[idx] = { ...soc, active: e.target.checked };
@@ -2777,7 +2771,7 @@ export const AdminPage: React.FC = () => {
                         >
                           {SOCIAL_PLATFORM_OPTIONS.map((opt) => (
                             <option key={opt.id} value={opt.id}>
-                              {opt.label}
+                              {trSocialLabel(opt.id, opt.label)}
                             </option>
                           ))}
                         </select>
@@ -2789,7 +2783,7 @@ export const AdminPage: React.FC = () => {
                             next[idx] = { ...soc, label: e.target.value };
                             setCfgForm({ ...cfgForm, social_links: next });
                           }}
-                          placeholder="Nombre visible"
+                          placeholder={t.admin.socialLabelLabel}
                           className="flex-1 min-w-[150px] px-2.5 py-1 text-xs font-semibold crystal-input rounded"
                         />
                         <input
@@ -2800,7 +2794,7 @@ export const AdminPage: React.FC = () => {
                             next[idx] = { ...soc, handle: e.target.value };
                             setCfgForm({ ...cfgForm, social_links: next });
                           }}
-                          placeholder="@usuario (opcional)"
+                          placeholder={t.admin.socialHandlePlaceholder}
                           className="w-36 px-2.5 py-1 text-xs crystal-input rounded"
                         />
                       </div>
@@ -2810,10 +2804,10 @@ export const AdminPage: React.FC = () => {
                           href={sanitizeExternalSocialUrl(soc.url).url || '#'}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title="Abrir enlace para verificar"
+                          title={t.admin.verifyLinkTitle}
                           className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-white/20 bg-white/10 text-[11px] font-medium text-white hover:border-[#D4AF37]"
                         >
-                          <span>Probar</span>
+                          <span>{t.admin.testBtn}</span>
                           <ExternalLink className="w-3 h-3 text-[#F3D37A]" />
                         </a>
                         <button
@@ -2829,17 +2823,17 @@ export const AdminPage: React.FC = () => {
                             setCfgForm(nextSettings);
                             try {
                               await saveSettings(nextSettings);
-                              setCfgSaved(`Red "${soc.label}" eliminada.`);
+                              setCfgSaved(`${soc.label} · ${t.admin.socialDeletedMsg}`);
                             } catch (err) {
                               setCfgForm(cfgForm);
                               setSocialError(
                                 err instanceof Error
                                   ? err.message
-                                  : 'No se pudo eliminar la red social.'
+                                  : t.admin.socialDeleteErr
                               );
                             }
                           }}
-                          aria-label={`Eliminar ${soc.label}`}
+                          aria-label={`${t.admin.deleteAriaPrefix} ${soc.label}`}
                           className="p-1.5 rounded border border-white/15 text-[#FCA5A5] hover:bg-[#7F1D1D]/45 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -2870,18 +2864,17 @@ export const AdminPage: React.FC = () => {
               <Scale className="w-5 h-5 text-[#F3D37A]" />
               <div>
                 <h3 className="font-serif text-lg font-semibold text-white">
-                  Certificados Legales y Blindaje Jurídico (/legal)
+                  {t.admin.legalSectionTitle}
                 </h3>
                 <p className="text-xs text-white/65 mt-0.5">
-                  Registra folios oficiales (Registro Mercantil, Patente Municipal, SENCAMER, SAPI,
-                  Certificados de Origen Zhu Jai o documentos HTTPS) visibles en la web.
+                  {t.admin.legalSectionDesc}
                 </p>
               </div>
             </div>
 
             <div className="p-4 rounded-xl border border-[#D4AF37]/40 bg-black/35 space-y-3">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#F3D37A]">
-                Agregar nuevo certificado o registro oficial
+                {t.admin.addCertTitle}
               </p>
 
               {certError && (
@@ -2893,7 +2886,7 @@ export const AdminPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Código / Folio *
+                    {t.admin.certCodeLabel}
                   </label>
                   <input
                     type="text"
@@ -2902,13 +2895,13 @@ export const AdminPage: React.FC = () => {
                       setCertError('');
                       setNewCert({ ...newCert, code: e.target.value });
                     }}
-                    placeholder="Ej. RM-CCS-2026-01"
+                    placeholder="RM-CCS-2026-01"
                     className="w-full px-3 py-2 text-xs font-mono crystal-input rounded-md"
                   />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Título del Certificado *
+                    {t.admin.certTitleLabel}
                   </label>
                   <input
                     type="text"
@@ -2917,7 +2910,7 @@ export const AdminPage: React.FC = () => {
                       setCertError('');
                       setNewCert({ ...newCert, title: e.target.value });
                     }}
-                    placeholder="Ej. Registro Mercantil Primero del Distrito Capital"
+                    placeholder={t.admin.certTitleLabel}
                     className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   />
                 </div>
@@ -2926,7 +2919,7 @@ export const AdminPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Categoría
+                    {t.admin.certCategoryLabel}
                   </label>
                   <select
                     value={newCert.category}
@@ -2938,18 +2931,18 @@ export const AdminPage: React.FC = () => {
                     }
                     className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   >
-                    <option value="fiscal">Fiscal y Tributario</option>
-                    <option value="comercial">Comercio / Registro Mercantil</option>
-                    <option value="origen">Origen y Calidad Zhu Jai</option>
-                    <option value="privacidad">Privacidad y KYC (AML)</option>
-                    <option value="seguridad">Seguridad y Cifrado</option>
-                    <option value="calidad">Garantía e Higiene</option>
+                    <option value="fiscal">{trCertCategory('fiscal')}</option>
+                    <option value="comercial">{trCertCategory('comercial')}</option>
+                    <option value="origen">{trCertCategory('origen')}</option>
+                    <option value="privacidad">{trCertCategory('privacidad')}</option>
+                    <option value="seguridad">{trCertCategory('seguridad')}</option>
+                    <option value="calidad">{trCertCategory('calidad')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Estado
+                    {t.admin.certStatusLabel}
                   </label>
                   <select
                     value={newCert.status}
@@ -2961,15 +2954,15 @@ export const AdminPage: React.FC = () => {
                     }
                     className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   >
-                    <option value="vigente">Vigente</option>
-                    <option value="verificado">Verificado</option>
-                    <option value="en_tramite">En actualización</option>
+                    <option value="vigente">{trCertStatus('vigente')}</option>
+                    <option value="verificado">{trCertStatus('verificado')}</option>
+                    <option value="en_tramite">{trCertStatus('en_tramite')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Fecha de Emisión
+                    {t.admin.certIssuedLabel}
                   </label>
                   <input
                     type="date"
@@ -2983,7 +2976,7 @@ export const AdminPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Entidad Emisora *
+                    {t.admin.certIssuerLabel}
                   </label>
                   <input
                     type="text"
@@ -2992,14 +2985,14 @@ export const AdminPage: React.FC = () => {
                       setCertError('');
                       setNewCert({ ...newCert, issuer: e.target.value });
                     }}
-                    placeholder="Ej. SAREN / SENIAT / SENCAMER / Zhu Jai"
+                    placeholder="SAREN / SENIAT / SENCAMER / Zhu Jai"
                     className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    URL Respaldo PDF (opcional, debe iniciar por https://)
+                    {t.admin.certDocUrlLabel}
                   </label>
                   <input
                     type="url"
@@ -3016,7 +3009,7 @@ export const AdminPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-medium text-white/80 mb-1">
-                  Descripción y Alcance Jurídico *
+                  {t.admin.certSummaryLabel}
                 </label>
                 <textarea
                   rows={2}
@@ -3025,7 +3018,7 @@ export const AdminPage: React.FC = () => {
                     setCertError('');
                     setNewCert({ ...newCert, summary: e.target.value });
                   }}
-                  placeholder="Describe el alcance legal, vigencia o cobertura del certificado..."
+                  placeholder={t.admin.certSummaryPlaceholder}
                   className="w-full px-3 py-2 text-xs crystal-input rounded-md"
                 />
               </div>
@@ -3042,20 +3035,18 @@ export const AdminPage: React.FC = () => {
                     const summary = newCert.summary.trim();
                     const docUrl = newCert.document_url.trim();
                     if (!code || !title || !issuer || !summary) {
-                      setCertError(
-                        'Completa Código/Folio, Título, Entidad Emisora y Descripción.'
-                      );
+                      setCertError(t.admin.certFieldsErr);
                       return;
                     }
                     if (docUrl && !/^https:\/\/.+/i.test(docUrl)) {
-                      setCertError('La URL del documento debe iniciar por https://');
+                      setCertError(t.admin.certHttpsErr);
                       return;
                     }
                     const currentCerts = Array.isArray(cfgForm.legal_certificates)
                       ? cfgForm.legal_certificates
                       : [];
                     if (currentCerts.length >= 20) {
-                      setCertError('Máximo 20 certificados permitidos.');
+                      setCertError(t.admin.certMaxErr);
                       return;
                     }
                     const created: LegalCertificateConfig = {
@@ -3089,20 +3080,20 @@ export const AdminPage: React.FC = () => {
                     });
                     try {
                       await saveSettings(nextSettings);
-                      setCfgSaved(`Certificado "${created.title}" guardado en el Centro Jurídico.`);
+                      setCfgSaved(`${created.title} · ${t.admin.certSavedMsg}`);
                     } catch (err) {
                       setCfgForm(cfgForm);
                       setCertError(
                         err instanceof Error
                           ? err.message
-                          : 'No se pudo guardar el certificado.'
+                          : t.admin.certSaveErr
                       );
                     }
                   }}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg crystal-crimson text-white text-xs font-semibold transition-all cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  Agregar Certificado
+                  {t.admin.addCertBtn}
                 </button>
               </div>
             </div>
@@ -3115,7 +3106,7 @@ export const AdminPage: React.FC = () => {
                       <input
                         type="checkbox"
                         checked={cert.active !== false}
-                        aria-label={`Mostrar ${cert.title}`}
+                        aria-label={cert.title}
                         onChange={(e) => {
                           const next = [...(cfgForm.legal_certificates || [])];
                           next[idx] = { ...cert, active: e.target.checked };
@@ -3158,9 +3149,9 @@ export const AdminPage: React.FC = () => {
                         }}
                         className="px-2 py-1 text-[11px] crystal-input rounded"
                       >
-                        <option value="vigente">Vigente</option>
-                        <option value="verificado">Verificado</option>
-                        <option value="en_tramite">En actualización</option>
+                        <option value="vigente">{trCertStatus('vigente')}</option>
+                        <option value="verificado">{trCertStatus('verificado')}</option>
+                        <option value="en_tramite">{trCertStatus('en_tramite')}</option>
                       </select>
 
                       <button
@@ -3176,17 +3167,17 @@ export const AdminPage: React.FC = () => {
                           setCfgForm(nextSettings);
                           try {
                             await saveSettings(nextSettings);
-                            setCfgSaved(`Certificado "${cert.title}" eliminado.`);
+                            setCfgSaved(`${cert.title} · ${t.admin.certDeletedMsg}`);
                           } catch (err) {
                             setCfgForm(cfgForm);
                             setCertError(
                               err instanceof Error
                                 ? err.message
-                                : 'No se pudo eliminar el certificado.'
+                                : t.admin.certDeleteErr
                             );
                           }
                         }}
-                        aria-label={`Eliminar ${cert.title}`}
+                        aria-label={`${t.admin.deleteAriaPrefix} ${cert.title}`}
                         className="p-1.5 rounded border border-white/15 text-[#FCA5A5] hover:bg-[#7F1D1D]/45 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -3203,7 +3194,7 @@ export const AdminPage: React.FC = () => {
                         next[idx] = { ...cert, issuer: e.target.value };
                         setCfgForm({ ...cfgForm, legal_certificates: next });
                       }}
-                      placeholder="Entidad emisora"
+                      placeholder={t.admin.certIssuerLabel}
                       className="px-2.5 py-1 text-xs crystal-input rounded"
                     />
                     <input
@@ -3214,7 +3205,7 @@ export const AdminPage: React.FC = () => {
                         next[idx] = { ...cert, document_url: e.target.value };
                         setCfgForm({ ...cfgForm, legal_certificates: next });
                       }}
-                      placeholder="URL respaldo PDF (https://...)"
+                      placeholder="https://..."
                       className="px-2.5 py-1 text-xs font-mono crystal-input rounded"
                     />
                   </div>
@@ -3229,11 +3220,10 @@ export const AdminPage: React.FC = () => {
               <ShieldCheck className="w-5 h-5 text-[#F3D37A]" />
               <div>
                 <h3 className="font-serif text-lg font-semibold text-white">
-                  Seguridad de Pedidos (Cloudflare Turnstile)
+                  {t.admin.turnstileTitle}
                 </h3>
                 <p className="text-xs text-white/65">
-                  Protege el checkout antes de generar la orden y abrir WhatsApp validando el
-                  token contra tu Cloudflare Worker.
+                  {t.admin.turnstileDesc}
                 </p>
               </div>
             </div>
@@ -3248,13 +3238,13 @@ export const AdminPage: React.FC = () => {
                   }
                   className="accent-[#DC2626]"
                 />
-                <span>Activar verificación Cloudflare Turnstile en el carrito</span>
+                <span>{t.admin.enableTurnstileCheck}</span>
               </label>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Site Key pública de Turnstile
+                    {t.admin.turnstileSiteKeyLabel}
                   </label>
                   <input
                     type="text"
@@ -3262,14 +3252,14 @@ export const AdminPage: React.FC = () => {
                     onChange={(e) =>
                       setCfgForm({ ...cfgForm, turnstile_site_key: e.target.value })
                     }
-                    placeholder="Ej. 0x4AAAAAAA... (solo clave pública)"
+                    placeholder="0x4AAAAAAA..."
                     className="w-full px-3 py-2 text-xs font-mono crystal-input rounded-md"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    URL de verificación del Cloudflare Worker (/verify)
+                    {t.admin.turnstileVerifyUrlLabel}
                   </label>
                   <input
                     type="url"
@@ -3277,7 +3267,7 @@ export const AdminPage: React.FC = () => {
                     onChange={(e) =>
                       setCfgForm({ ...cfgForm, turnstile_verify_url: e.target.value })
                     }
-                    placeholder="https://tu-worker.tu-usuario.workers.dev/verify"
+                    placeholder="https://worker.example.workers.dev/verify"
                     className="w-full px-3 py-2 text-xs font-mono crystal-input rounded-md"
                   />
                 </div>
@@ -3286,7 +3276,7 @@ export const AdminPage: React.FC = () => {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <label className="block text-xs font-medium text-white/80 mb-1">
-                    Tema visual del widget
+                    {t.admin.turnstileThemeLabel}
                   </label>
                   <select
                     value={cfgForm.turnstile_theme || 'dark'}
@@ -3298,16 +3288,14 @@ export const AdminPage: React.FC = () => {
                     }
                     className="px-3 py-1.5 text-xs crystal-input rounded-md"
                   >
-                    <option value="dark">Oscuro (dark)</option>
-                    <option value="light">Claro (light)</option>
-                    <option value="auto">Automático (auto)</option>
+                    <option value="dark">{t.admin.themeDark}</option>
+                    <option value="light">{t.admin.themeLight}</option>
+                    <option value="auto">{t.admin.themeAuto}</option>
                   </select>
                 </div>
 
                 <p className="text-[11px] text-white/65 max-w-md">
-                  La <strong className="text-white">Secret Key</strong> privada de Turnstile debe configurarse
-                  únicamente como secreto en tu Cloudflare Worker (<code>TURNSTILE_SECRET_KEY</code>
-                  ), nunca en el navegador.
+                  {t.admin.turnstileSecretNote}
                 </p>
               </div>
             </div>
@@ -3319,7 +3307,7 @@ export const AdminPage: React.FC = () => {
             type="submit"
             className="px-6 py-3 rounded-lg crystal-crimson text-white text-sm font-semibold cursor-pointer"
           >
-            Guardar Configuración
+            {t.admin.saveConfigBtn}
           </button>
         </form>
       )}

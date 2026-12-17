@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, Globe2, MessageCircle, ShieldCheck, Truck, Wifi, WifiOff } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { useStore } from '../context/StoreContext';
 import { normalizeWhatsappNumber, sanitizeUrl } from '../utils/formatters';
 import { sanitizeExternalSocialUrl, SocialPlatformIcon } from '../utils/socialLinks';
@@ -8,6 +9,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 export const Footer: React.FC = () => {
   const { settings, offlineModeEnabled, effectiveOffline, toggleOfflineMode } = useStore();
+  const { t, trAttr, trSocialLabel } = useI18n();
   const waNumber = normalizeWhatsappNumber(settings.whatsapp_number);
   const logoSrc = sanitizeUrl(settings.logo_url);
 
@@ -19,9 +21,9 @@ export const Footer: React.FC = () => {
           <div className="flex items-start gap-3">
             <Globe2 className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-serif text-lg font-semibold text-white">Respaldo Zhu Jai</h3>
+              <h3 className="font-serif text-lg font-semibold text-white">{t.footer.trust1Title}</h3>
               <p className="text-xs text-white/70 mt-1">
-                Alianza estratégica con socio comercial en China para garantizar productos de alta calidad.
+                {t.footer.trust1Desc}
               </p>
             </div>
           </div>
@@ -29,9 +31,9 @@ export const Footer: React.FC = () => {
           <div className="flex items-start gap-3">
             <ShieldCheck className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-serif text-lg font-semibold text-white">Compra Segura</h3>
+              <h3 className="font-serif text-lg font-semibold text-white">{t.footer.trust2Title}</h3>
               <p className="text-xs text-white/70 mt-1">
-                Registro CRM verificado y confirmación directa por WhatsApp sin intermediarios.
+                {t.footer.trust2Desc}
               </p>
             </div>
           </div>
@@ -39,9 +41,9 @@ export const Footer: React.FC = () => {
           <div className="flex items-start gap-3">
             <Truck className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-serif text-lg font-semibold text-white">Envío Rápido y Protegido</h3>
+              <h3 className="font-serif text-lg font-semibold text-white">{t.footer.trust3Title}</h3>
               <p className="text-xs text-white/70 mt-1">
-                Empaque higiénico en malla satinada y caja protectora para pelucas y accesorios en todo el país.
+                {t.footer.trust3Desc}
               </p>
             </div>
           </div>
@@ -49,9 +51,9 @@ export const Footer: React.FC = () => {
           <div className="flex items-start gap-3">
             <MessageCircle className="w-5 h-5 text-[#F3D37A] shrink-0 mt-0.5" />
             <div>
-              <h3 className="font-serif text-lg font-semibold text-white">Atención Personalizada</h3>
+              <h3 className="font-serif text-lg font-semibold text-white">{t.footer.trust4Title}</h3>
               <p className="text-xs text-white/70 mt-1">
-                Asesoría al detal y mayorista por WhatsApp y seguimiento en línea con código YZ.
+                {t.footer.trust4Desc}
               </p>
             </div>
           </div>
@@ -76,7 +78,7 @@ export const Footer: React.FC = () => {
               <p className="font-serif text-xl font-semibold text-white">
                 {settings.store_name}
               </p>
-              <p className="text-xs text-[#F3D37A]">{settings.tagline}</p>
+              <p className="text-xs text-[#F3D37A]">{trAttr(settings.tagline)}</p>
             </div>
           </div>
           <p className="text-xs text-white/65 max-w-md leading-relaxed">
@@ -100,59 +102,59 @@ export const Footer: React.FC = () => {
                 ) : (
                   <Wifi className="w-3.5 h-3.5 text-[#F3D37A]" />
                 )}
-                <span>{offlineModeEnabled ? 'Modo Offline: Activo' : 'Activar Modo Offline'}</span>
+                <span>{offlineModeEnabled ? t.footer.offlineActive : t.footer.offlineEnable}</span>
               </button>
             </div>
             <p className="text-[11px] text-white/55">
-              Disponible para instalar en Android, iPhone, iPad, Mac y PC con catálogo offline.
+              {t.footer.pwaDevicesNote}
             </p>
           </div>
         </div>
 
         <div className="md:col-span-3 space-y-2 text-sm">
           <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold mb-2">
-            Navegación
+            {t.footer.navHeading}
           </p>
           <Link to="/" className="block text-white/75 hover:text-[#F3D37A] transition-colors">
-            Catálogo Completo
+            {t.footer.navCatalog}
           </Link>
           <Link
             to="/seguir"
             className="block text-white/75 hover:text-[#F3D37A] transition-colors"
           >
-            Seguir mi Pedido
+            {t.footer.navTrack}
           </Link>
           <Link
             to="/cliente"
             className="block text-white/75 hover:text-[#F3D37A] transition-colors"
           >
-            Portal CRM y Verificación KYC
+            {t.footer.navCrm}
           </Link>
           <Link
             to="/legal"
             className="block text-white/75 hover:text-[#F3D37A] transition-colors"
           >
-            Certificados y Blindaje Jurídico
+            {t.footer.navLegal}
           </Link>
           <Link
             to="/legal#terminos"
             className="block text-white/60 hover:text-[#F3D37A] text-xs transition-colors"
           >
-            Términos, Privacidad y Garantía
+            {t.footer.navTerms}
           </Link>
           <Link
             to="/admin"
             className="block text-white/75 hover:text-[#F3D37A] transition-colors"
           >
-            Panel Súper Usuario
+            {t.footer.navAdmin}
           </Link>
         </div>
 
         <div className="md:col-span-4 space-y-3 text-sm">
           <p className="text-xs uppercase tracking-widest text-[#F3D37A] font-semibold mb-2">
-            Contacto Directo
+            {t.footer.contactHeading}
           </p>
-          <p className="text-white/75 text-xs">{settings.store_hours}</p>
+          <p className="text-white/75 text-xs">{trAttr(settings.store_hours)}</p>
           <a
             href={`https://wa.me/${waNumber}`}
             target="_blank"
@@ -160,7 +162,7 @@ export const Footer: React.FC = () => {
             className="crystal-gold inline-flex items-center gap-2 mt-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all"
           >
             <MessageCircle className="w-4 h-4" />
-            Escribir por WhatsApp
+            {t.footer.writeWhatsapp}
           </a>
 
           {(() => {
@@ -171,7 +173,7 @@ export const Footer: React.FC = () => {
             return (
               <div className="pt-3 border-t border-white/12 space-y-2">
                 <p className="text-[11px] uppercase tracking-widest text-[#F3D37A] font-semibold">
-                  Únete y Síguenos
+                  {t.footer.followHeading}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {activeSocials.map((soc) => {
@@ -186,7 +188,7 @@ export const Footer: React.FC = () => {
                         className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-white/20 bg-white/[0.08] text-xs font-medium text-white hover:border-[#D4AF37] hover:text-[#F3D37A] transition-colors"
                       >
                         <SocialPlatformIcon platform={soc.platform} className="w-3.5 h-3.5 text-[#F3D37A] shrink-0" />
-                        <span>{soc.label}</span>
+                        <span>{trSocialLabel(soc.platform, soc.label)}</span>
                         <ExternalLink className="w-3 h-3 opacity-60 shrink-0" />
                       </a>
                     );
@@ -201,8 +203,7 @@ export const Footer: React.FC = () => {
       {/* Required Developer Signature */}
       <div className="border-t border-white/12 bg-black/75">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 text-center text-xs text-white/70">
-          Desarrollado por Carlos Smith Zambrano Gonzalez – Desarrollo de Software |
-          empresaalhadiqainvest@gmail.com | WhatsApp 0422-0273766
+          {t.footer.devSignature}
         </div>
       </div>
     </footer>

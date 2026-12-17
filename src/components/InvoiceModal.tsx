@@ -1,5 +1,6 @@
 import React from 'react';
 import { Printer, X } from 'lucide-react';
+import { useI18n } from '../context/I18nContext';
 import { Invoice } from '../types';
 import { formatMoney, formatVes, sanitizeUrl } from '../utils/formatters';
 
@@ -16,6 +17,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   currencySymbol = '$',
   onClose,
 }) => {
+  const { t, dateLocale, trOrderItemName, trInvoiceStatus, trAttr } = useI18n();
+
   if (!invoice) return null;
 
   const logo = sanitizeUrl(logoUrl || '');
@@ -33,7 +36,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         <div className="no-print px-6 py-3.5 bg-[#0B090E]/95 text-white border-b border-[#D4AF37]/30 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-xs font-medium">
             <span className="text-[#F3D37A] uppercase tracking-widest font-semibold">
-              Factura Digital Venezuela
+              {t.invoice.topTitle}
             </span>
             <span className="text-white/45">·</span>
             <span className="font-mono text-white">N° {invoice.invoice_number}</span>
@@ -46,12 +49,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md crystal-gold text-[#09090b] text-xs font-semibold cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
-              Imprimir / Guardar PDF
+              {t.invoice.printBtn}
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Cerrar factura"
+              aria-label={t.invoice.closeAria}
               className="p-1.5 rounded hover:bg-white/15 text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -82,31 +85,33 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   RIF: {invoice.issuer_rif}
                 </p>
                 <p className="text-[#18181B]/75 max-w-sm leading-snug">
-                  Domicilio Fiscal: {invoice.issuer_address}
+                  {t.invoice.fiscalAddressPrefix} {invoice.issuer_address}
                 </p>
-                <p className="text-[#18181B]/75">Tel.: {invoice.issuer_phone}</p>
+                <p className="text-[#18181B]/75">
+                  {t.invoice.telPrefix} {invoice.issuer_phone}
+                </p>
               </div>
             </div>
 
             <div className="sm:text-right space-y-1 text-xs shrink-0">
               <p className="text-base font-serif font-bold tracking-wide uppercase text-[#18181B]">
-                FACTURA DIGITAL
+                {t.invoice.docHeading}
               </p>
               <p className="font-mono text-sm font-bold text-[#9A7B36]">
-                N° FACTURA: {invoice.invoice_number}
+                {t.invoice.invoiceNoPrefix} {invoice.invoice_number}
               </p>
               <p className="font-mono font-semibold text-[#B91C1C]">
-                N° DE CONTROL: {invoice.control_number}
+                {t.invoice.controlNoPrefix} {invoice.control_number}
               </p>
               <p className="text-[#18181B]/75">
-                Fecha de Emisión:{' '}
+                {t.invoice.issuedAtPrefix}{' '}
                 <strong className="font-mono">
-                  {new Date(invoice.issued_at).toLocaleString('es-VE')}
+                  {new Date(invoice.issued_at).toLocaleString(dateLocale)}
                 </strong>
               </p>
               <p className="text-[#18181B]/75">
-                Pedido Ref.: <strong className="font-mono">{invoice.order_code}</strong> ·{' '}
-                Estado: <strong>{invoice.status}</strong>
+                {t.invoice.orderRefPrefix} <strong className="font-mono">{invoice.order_code}</strong> ·{' '}
+                {t.invoice.statusPrefix} <strong>{trInvoiceStatus(invoice.status)}</strong>
               </p>
             </div>
           </div>
@@ -115,46 +120,48 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#FAF7F2] border border-[#18181B]/15 rounded-lg p-4 text-xs">
             <div className="space-y-1">
               <p className="text-[11px] uppercase tracking-wider text-[#9A7B36] font-semibold">
-                Datos del Adquirente / Cliente
+                {t.invoice.buyerTitle}
               </p>
               <p>
-                <strong>Razón Social / Nombre:</strong> {invoice.customer_name}
+                <strong>{t.invoice.buyerNameLabel}</strong> {invoice.customer_name}
               </p>
               <p>
-                <strong>RIF / C.I.:</strong>{' '}
-                <span className="font-mono">{invoice.customer_document || 'No suministrado'}</span>
+                <strong>{t.invoice.buyerDocLabel}</strong>{' '}
+                <span className="font-mono">
+                  {invoice.customer_document || t.invoice.notProvided}
+                </span>
               </p>
               <p>
-                <strong>Teléfono:</strong> {invoice.customer_phone}
+                <strong>{t.invoice.buyerPhoneLabel}</strong> {invoice.customer_phone}
               </p>
               <p>
-                <strong>Dirección:</strong> {invoice.customer_address}
+                <strong>{t.invoice.buyerAddressLabel}</strong> {invoice.customer_address}
               </p>
             </div>
 
             <div className="space-y-1 sm:text-right">
               <p className="text-[11px] uppercase tracking-wider text-[#9A7B36] font-semibold">
-                Condiciones de Pago y Referencia
+                {t.invoice.paymentConditionsTitle}
               </p>
               <p>
-                <strong>Forma de Pago:</strong> {invoice.payment_method_label}
+                <strong>{t.invoice.paymentFormLabel}</strong> {invoice.payment_method_label}
               </p>
               {invoice.payment_reference && (
                 <p>
-                  <strong>N° Referencia:</strong>{' '}
+                  <strong>{t.invoice.refNoLabel}</strong>{' '}
                   <span className="font-mono">{invoice.payment_reference}</span>
                 </p>
               )}
               <p>
-                <strong>Tasa Oficial BCV:</strong>{' '}
+                <strong>{t.invoice.bcvRateLabel}</strong>{' '}
                 <span className="font-mono">Bs. {invoice.bcv_rate.toFixed(2)} / USD</span>
               </p>
               <p>
-                <strong>Cotización Binance USDT:</strong>{' '}
+                <strong>{t.invoice.binanceRateLabel}</strong>{' '}
                 <span className="font-mono">Bs. {invoice.binance_rate.toFixed(2)} / USDT</span>
               </p>
               <p className="text-[#18181B]/70">
-                {invoice.order_source} · Código Socio:{' '}
+                {trAttr(invoice.order_source)} · {t.invoice.partnerCodePrefix}{' '}
                 <span className="font-mono font-semibold">{invoice.partner_code}</span>
               </p>
             </div>
@@ -165,21 +172,26 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             <table className="w-full text-left text-xs">
               <thead className="bg-[#18181B] text-[#FAF7F2] uppercase text-[11px]">
                 <tr>
-                  <th className="px-3 py-2.5">Descripción del Bien o Servicio</th>
-                  <th className="px-3 py-2.5 text-center">Cant.</th>
-                  <th className="px-3 py-2.5 text-right">Precio Unit.</th>
-                  <th className="px-3 py-2.5 text-center">Alíc. IVA</th>
-                  <th className="px-3 py-2.5 text-right">Total ({currencySymbol})</th>
+                  <th className="px-3 py-2.5">{t.invoice.colDesc}</th>
+                  <th className="px-3 py-2.5 text-center">{t.invoice.colQty}</th>
+                  <th className="px-3 py-2.5 text-right">{t.invoice.colUnitPrice}</th>
+                  <th className="px-3 py-2.5 text-center">{t.invoice.colIva}</th>
+                  <th className="px-3 py-2.5 text-right">
+                    {t.invoice.colTotal} ({currencySymbol})
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#18181B]/10">
                 {invoice.items.map((item, idx) => (
                   <tr key={idx}>
                     <td className="px-3 py-2.5">
-                      <p className="font-medium text-[#18181B]">{item.name}</p>
+                      <p className="font-medium text-[#18181B]">{trOrderItemName(item)}</p>
                       {(item.color || item.size) && (
                         <p className="text-[11px] text-[#18181B]/60">
-                          {[item.color, item.size].filter(Boolean).join(' · ')}
+                          {[item.color, item.size]
+                            .filter(Boolean)
+                            .map((attr) => trAttr(attr as string))
+                            .join(' · ')}
                         </p>
                       )}
                     </td>
@@ -199,7 +211,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 ))}
                 {invoice.shipping_cost_usd > 0 && (
                   <tr>
-                    <td className="px-3 py-2.5 font-medium">Flete y Embalaje Nacional</td>
+                    <td className="px-3 py-2.5 font-medium">{t.invoice.shippingLine}</td>
                     <td className="px-3 py-2.5 text-center font-mono">1</td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums">
                       {formatMoney(invoice.shipping_cost_usd, currencySymbol)}
@@ -218,27 +230,24 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end pt-2">
             <div className="text-[11px] text-[#18181B]/70 leading-relaxed space-y-1.5 border border-[#18181B]/10 rounded-lg p-3.5 bg-[#FAF7F2]">
               <p className="font-semibold text-[#18181B]">
-                Normativa Fiscal y Blindaje Jurídico Electrónico
+                {t.invoice.legalNoteTitle}
               </p>
               <p>
-                Documento emitido conforme a la Providencia Administrativa SENIAT N° SNAT/2011/0071,
-                Art. 25 de la Ley del IVA y la Ley sobre Mensajes de Datos y Firmas Electrónicas.
-                Los montos expresados en divisas reflejan su equivalente legal en Bolívares (Bs.) a
-                la tasa oficial del BCV vigente. Mercancía respaldada por cadena de calidad Zhu Jai
-                y sujeta a Política de Garantía e Higiene Capilar (48h por defecto de fábrica con
-                precinto inviolado).
+                {t.invoice.legalNoteBody}
               </p>
             </div>
 
             <div className="space-y-1.5 text-xs border border-[#18181B]/15 rounded-lg p-4 bg-white">
               <div className="flex justify-between">
-                <span className="text-[#18181B]/70">Monto Exento o Exonerado (E)</span>
+                <span className="text-[#18181B]/70">{t.invoice.exemptLabel}</span>
                 <span className="font-mono tabular-nums">
                   {formatMoney(invoice.exempt_amount_usd, currencySymbol)}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-[#18181B]/70">Base Imponible (G {invoice.iva_percent}%)</span>
+                <span className="text-[#18181B]/70">
+                  {t.invoice.taxableBaseLabel} (G {invoice.iva_percent}%)
+                </span>
                 <span className="font-mono tabular-nums">
                   {formatMoney(invoice.taxable_base_usd, currencySymbol)}
                 </span>
@@ -253,26 +262,32 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               </div>
               {invoice.igtf_amount_usd > 0 && (
                 <div className="flex justify-between text-[#9A7B36] font-medium">
-                  <span>IGTF ({invoice.igtf_percent}% Pago en Divisas)</span>
+                  <span>
+                    IGTF ({invoice.igtf_percent}% {t.invoice.igtfCurrencyNote})
+                  </span>
                   <span className="font-mono tabular-nums">
                     {formatMoney(invoice.igtf_amount_usd, currencySymbol)}
                   </span>
                 </div>
               )}
               <div className="flex justify-between pt-2 border-t border-[#18181B]/15 text-sm font-bold">
-                <span>TOTAL A PAGAR ({currencySymbol})</span>
+                <span>
+                  {t.invoice.grandTotalLabel} ({currencySymbol})
+                </span>
                 <span className="font-mono tabular-nums">
                   {formatMoney(invoice.total_usd, currencySymbol)}
                 </span>
               </div>
               <div className="flex justify-between text-xs font-semibold text-[#18181B] bg-[#F3EDE2] px-2.5 py-1.5 rounded">
-                <span>Equivalente Legal BCV</span>
+                <span>{t.invoice.bcvLegalEqLabel}</span>
                 <span className="font-mono tabular-nums">
                   {formatVes(invoice.total_usd, invoice.bcv_rate)}
                 </span>
               </div>
               <div className="flex justify-between text-[11px] text-[#18181B]/75 px-2.5">
-                <span>Cotización Binance P2P ({invoice.total_usd.toFixed(2)} USDT)</span>
+                <span>
+                  {t.invoice.binanceQuoteLabel} ({invoice.total_usd.toFixed(2)} USDT)
+                </span>
                 <span className="font-mono tabular-nums">
                   {formatVes(invoice.total_usd, invoice.binance_rate)}
                 </span>
